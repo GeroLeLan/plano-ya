@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="608" viewBox="0 0 880 608" font-family="sans-serif">
+  <rect width="880" height="608" fill="#ffffff"/>
+  <g class="ambiente" data-id="a1">
+    <polygon points="40,40 440,40 440,340 40,340" fill="#f3f0e8" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+    <text class="cota" x="240" y="28" transform="rotate(0 240 28)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">4,00 m</text>
+    <text class="cota" x="452" y="190" transform="rotate(90 452 190)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">3,00 m</text>
+    <text class="cota" x="240" y="352" transform="rotate(0 240 352)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">4,00 m</text>
+    <text class="cota" x="28" y="190" transform="rotate(90 28 190)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">3,00 m</text>
+    <text class="nombre" x="240" y="181" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#222">Living</text>
+    <text class="superficie" x="240" y="199" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#444">12,00 m²</text>
+  </g>
+  <g class="ambiente" data-id="a2">
+    <polygon points="840,40 840,540 640,540 640,340 440,340 440,40" fill="#f3f0e8" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+    <text class="cota" x="852" y="290" transform="rotate(90 852 290)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">5,00 m</text>
+    <text class="cota" x="740" y="552" transform="rotate(0 740 552)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="628" y="440" transform="rotate(90 628 440)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="540" y="352" transform="rotate(0 540 352)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="428" y="190" transform="rotate(90 428 190)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">3,00 m</text>
+    <text class="cota" x="640" y="28" transform="rotate(0 640 28)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">4,00 m</text>
+    <text class="nombre" x="665" y="243.5" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#222">Cocina-comedor</text>
+    <text class="superficie" x="665" y="261.5" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#444">16,00 m²</text>
+  </g>
+  <text class="pie" x="440" y="594" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#333">Depto Palermo · Total 28,00 m²</text>
+</svg>

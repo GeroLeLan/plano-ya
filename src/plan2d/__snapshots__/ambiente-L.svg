@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="508" viewBox="0 0 580 508" font-family="sans-serif">
+  <rect width="580" height="508" fill="#ffffff"/>
+  <g class="ambiente" data-id="a2">
+    <polygon points="40,40 540,40 540,240 340,240 340,440 40,440" fill="#f3f0e8" stroke="#222" stroke-width="3" stroke-linejoin="round"/>
+    <text class="cota" x="290" y="28" transform="rotate(0 290 28)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">5,00 m</text>
+    <text class="cota" x="552" y="140" transform="rotate(90 552 140)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="440" y="252" transform="rotate(0 440 252)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="352" y="340" transform="rotate(90 352 340)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">2,00 m</text>
+    <text class="cota" x="190" y="452" transform="rotate(0 190 452)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">3,00 m</text>
+    <text class="cota" x="28" y="240" transform="rotate(90 28 240)" font-size="12" text-anchor="middle" dominant-baseline="middle" fill="#1d4ed8">4,00 m</text>
+    <text class="nombre" x="252.5" y="206" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#222">Cocina-comedor</text>
+    <text class="superficie" x="252.5" y="224" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#444">16,00 m²</text>
+  </g>
+  <text class="pie" x="290" y="494" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#333">Perímetro 18,00 m · Alto 2,50 m</text>
+</svg>
