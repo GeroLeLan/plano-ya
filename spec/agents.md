@@ -1,0 +1,32 @@
+# Cómo trabajamos con agentes (guía del proyecto)
+
+## Roles
+| Rol | Qué hace | Qué NO hace |
+|-----|----------|-------------|
+| **Orquestador** | Lee la spec, elige el próximo lote, le da a cada agente UNA tarea con su contexto mínimo, junta resultados, actualiza `tasks.md`. | No escribe código de features. |
+| **Implementador** (1 por tarea) | Hace una sola tarea de `tasks.md`, solo en los archivos que dice "Toca", con tests. Abre un PR. | No cambia contratos (`types.ts`, `ArSession.ts`) ni archivos de otra tarea. |
+| **Revisor** | Revisa cada PR contra los requisitos citados y los criterios de "Hecho cuando". Corre tests. | No arregla él mismo: devuelve comentarios. |
+| **Rori (humana)** | Aprueba spec, contratos y cada merge. Prueba en el celu. | — |
+
+## Reglas
+1. **La spec es la fuente de verdad.** Si un agente descubre que algo de la spec está mal, se frena y lo propone como cambio a la spec, no lo "arregla" en el código.
+2. **Contratos primero.** Los tipos e interfaces se aprueban antes del lote paralelo; así los agentes no se pisan.
+3. **Contexto mínimo por agente:** la tarea, los requisitos que cita, `design.md` y los contratos. No toda la conversación.
+4. **Un PR por tarea**, chico, con tests y el ID de tarea en el título (`T1.1: geometría`).
+5. **Trazabilidad:** cada test/PR menciona el requisito (R1.3, NF1…).
+6. **Paralelo solo si no comparten archivos.** Por eso cada tarea lista lo que toca.
+
+## Flujo por lote
+```
+Orquestador ──► Implementador T1.1 ─┐
+            ├─► Implementador T1.2 ─┤
+            ├─► ...                 ├─► Revisor (por PR) ─► Rori aprueba merge
+            └─► Implementador T1.6 ─┘
+                     ▲                         │
+                     └──── comentarios ────────┘
+```
+
+## Cómo se arma en Claude Code
+- `CLAUDE.md` en la raíz con las reglas de arriba (todos los agentes lo leen).
+- Subagentes en `.claude/agents/`: `implementador.md` y `revisor.md`, cada uno con sus herramientas permitidas (el revisor solo lectura + correr tests).
+- El orquestador es la sesión principal, que lanza un subagente por tarea del lote.
