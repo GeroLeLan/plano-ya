@@ -88,6 +88,20 @@ describe('planoAmbienteSvg (R1.3)', () => {
     expect(cotas(planoAmbienteSvg(invertido))).toEqual(cotas(planoAmbienteSvg(rectangulo)));
   });
 
+  it('vista desde arriba sin espejar: Punto2 (x, z del piso) se dibuja tal cual, y hacia abajo (R1.3)', () => {
+    // T1.1 proyecta Punto3 (x, y, z) → Punto2 (x, z); en WebXR z crece hacia el usuario,
+    // así que una esquina más "cerca" (y mayor) tiene que quedar más abajo en el SVG, sin invertir.
+    const tri = ambiente({
+      esquinas: [
+        { x: 0, y: 0 },
+        { x: 2, y: 0 },
+        { x: 0, y: 1 },
+      ],
+    });
+    const puntos = planoAmbienteSvg(tri, { escala: 100, margen: 40 }).match(/<polygon points="([^"]+)"/)![1];
+    expect(puntos).toBe('40,40 240,40 40,140');
+  });
+
   it('la escala cambia el tamaño del dibujo', () => {
     expect(planoAmbienteSvg(rectangulo, { escala: 50, margen: 10 })).toContain('width="220" height="198"');
   });
