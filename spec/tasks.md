@@ -6,7 +6,8 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 
 ## Lote 0: Cimientos (secuencial, lo hace el orquestador o un agente)
 **T0.1 Esqueleto del repo**
-- Toca: `package.json`, `vite.config.ts`, `tsconfig.json`, `.github/workflows/ci.yml`, `CLAUDE.md`
+- Toca: `package.json`, `vite.config.ts`, `tsconfig.json`, `.github/workflows/ci.yml`, `CLAUDE.md`, `index.html`, `src/main.ts`, `src/version.ts` (+ test de humo), `.gitignore`
+- Nota: `index.html` y `src/main.ts` hacen falta para que el build y el deploy tengan algo que publicar.
 - Hecho cuando: `npm test` y `npm run build` pasan en CI; deploy a GitHub Pages funcionando.
 
 **T0.2 Contratos y tipos**
