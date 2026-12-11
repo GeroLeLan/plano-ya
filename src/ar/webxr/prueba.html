@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Página de prueba manual de T1.4. Se publica en https://gerolelan.github.io/plano-ya/src/ar/webxr/prueba.html (ver checklist del PR). -->
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plano Ya · prueba AR</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 1rem; }
+      button { font-size: 1.1rem; padding: 0.7rem 1rem; margin: 0.3rem 0.3rem 0 0; }
+      #overlay { display: none; font-size: 1rem; color: #fff; }
+      #panel { background: rgba(0, 0, 0, 0.6); padding: 0.6rem; border-radius: 0.5rem; margin: 0.5rem; }
+      #botones { position: fixed; bottom: 1.5rem; left: 0; right: 0; text-align: center; }
+      .mala { color: #ffa24d; } .buena { color: #6fe08f; }
+    </style>
+  </head>
+  <body>
+    <h1>Prueba de la sesión AR (T1.4)</h1>
+    <p id="soporte">Revisando soporte…</p>
+    <button id="iniciar" disabled>Iniciar AR</button>
+    <pre id="resultado"></pre>
+    <div id="overlay">
+      <div id="panel">
+        <div>Calidad: <b id="calidad">–</b></div>
+        <div>Punto: <span id="punto">–</span></div>
+        <div>Piso (y): <span id="piso">–</span></div>
+        <div>Último tramo: <b id="tramo">–</b></div>
+      </div>
+      <div id="botones">
+        <button id="marcar">Marcar</button>
+        <button id="terminar">Terminar</button>
+      </div>
+    </div>
+    <script type="module" src="./prueba.ts"></script>
+  </body>
+</html>
