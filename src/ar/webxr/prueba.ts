@@ -3,7 +3,7 @@
 // hasta la retícula, con la distancia en vivo. Se cierra tocando cerca de la
 // primera esquina o con "Cerrar", y "Deshacer" quita la última.
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
-import { CintaEncadenada, RADIO_CIERRE, distancia3 } from './cinta';
+import { CintaEncadenada, RADIO_CIERRE, distanciaPiso } from './cinta';
 import { WebXrArSession } from './WebXrArSession';
 import { diagnosticarSoporte, entornoDelNavegador, mensajeSinSoporte } from './soporte';
 
@@ -32,7 +32,11 @@ function actualizar() {
         ? 'Ahora tocá Marcar en la siguiente esquina.'
         : tramos.map((t, i) => `${i + 1}: ${cm(t)}`).join(' · ');
   const r = cinta.resumen();
-  $('resumen').textContent = r ? `Perímetro ${r.perimetro.toFixed(2)} m · Superficie ${r.area.toFixed(2)} m²` : '';
+  $('resumen').textContent = !r
+    ? ''
+    : r.area === null
+      ? 'El contorno se cruza: tocá Deshacer y marcá las esquinas en orden.'
+      : `Perímetro ${r.perimetro.toFixed(2)} m · Superficie ${r.area.toFixed(2)} m²`;
   $<HTMLButtonElement>('cerrar').disabled = cinta.estaCerrado || cinta.puntos.length < 3;
   $<HTMLButtonElement>('deshacer').disabled = cinta.puntos.length === 0;
   $<HTMLButtonElement>('marcar').disabled = cinta.estaCerrado;
@@ -54,9 +58,9 @@ function mostrarReticula(p: Punto3 | null, calidad: CalidadSeguimiento) {
   let texto = '';
   if (desde && p) {
     texto =
-      cinta.puntos.length >= 3 && distancia3(primera, p) < RADIO_CIERRE
+      cinta.puntos.length >= 3 && distanciaPiso(primera, p) < RADIO_CIERRE
         ? 'Tocá Marcar para cerrar'
-        : cm(distancia3(desde, p));
+        : cm(distanciaPiso(desde, p));
   }
   $('enVivo').textContent = texto;
 }
@@ -107,7 +111,9 @@ $('terminar').addEventListener('click', async () => {
   $('resultado').textContent = [
     `Esquinas: ${cinta.puntos.length}${cinta.estaCerrado ? ' (cerrado)' : ''}`,
     ...lista,
-    ...(r ? [`Perímetro: ${r.perimetro.toFixed(2)} m`, `Superficie: ${r.area.toFixed(2)} m²`] : []),
+    ...(r ? [`Perímetro: ${r.perimetro.toFixed(2)} m`] : []),
+    ...(r && r.area !== null ? [`Superficie: ${r.area.toFixed(2)} m²`] : []),
+    ...(r?.seCruza ? ['El contorno se cruza: la superficie no se puede calcular.'] : []),
   ].join('\n');
 });
 

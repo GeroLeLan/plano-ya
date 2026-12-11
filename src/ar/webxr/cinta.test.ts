@@ -1,8 +1,8 @@
 // Tests de la medición encadenada (R1.2, R1.3, R3.3).
 import { describe, expect, it } from 'vitest';
-import { CintaEncadenada } from './cinta';
+import { CintaEncadenada, contornoSeCruza, distanciaPiso } from './cinta';
 
-const p = (x: number, z: number) => ({ x, y: 0, z });
+const p = (x: number, z: number, y = 0) => ({ x, y, z });
 
 describe('CintaEncadenada', () => {
   it('cada toque fija una esquina y el tramo siguiente arranca en la anterior', () => {
@@ -62,5 +62,48 @@ describe('CintaEncadenada', () => {
     c.deshacer(); // vacío: no rompe
     expect(c.puntos).toHaveLength(0);
     expect(c.resumen()).toBeNull();
+  });
+});
+
+describe('Medición sobre el piso (R1.3)', () => {
+  it('los tramos ignoran la diferencia de altura entre marcas', () => {
+    const c = new CintaEncadenada();
+    c.marcar(p(0, 0, 0));
+    c.marcar(p(3, 0, 0.4)); // esquina marcada 40 cm más arriba
+    c.marcar(p(3, 4, -0.02));
+    expect(c.tramos()[0]).toBeCloseTo(3, 9);
+    expect(c.tramos()[1]).toBeCloseTo(4, 9);
+    expect(distanciaPiso(p(0, 0, 0), p(0, 1, 2))).toBeCloseTo(1, 9);
+  });
+
+  it('el cierre por cercanía mide en planta: una marca justo encima de la primera cierra', () => {
+    const c = new CintaEncadenada();
+    [p(0, 0), p(2, 0), p(2, 2)].forEach((q) => c.marcar(q));
+    expect(c.marcar(p(0.05, 0, 0.5))).toBe('cerrado');
+  });
+
+  it('perímetro y área con esquinas a distintas alturas son los de la planta', () => {
+    const c = new CintaEncadenada();
+    [p(0, 0, 0), p(4, 0, 0.03), p(4, 3, -0.02), p(0, 3, 0.01)].forEach((q) => c.marcar(q));
+    c.cerrar();
+    expect(c.resumen()!.perimetro).toBeCloseTo(14, 9);
+    expect(c.resumen()!.area).toBeCloseTo(12, 9);
+  });
+});
+
+describe('Contorno que se cruza', () => {
+  it('avisa en vez de calcular mal el área (moño)', () => {
+    const c = new CintaEncadenada();
+    [p(0, 0), p(2, 2), p(2, 0), p(0, 2)].forEach((q) => c.marcar(q));
+    c.cerrar();
+    expect(c.resumen()).toMatchObject({ seCruza: true, area: null });
+  });
+
+  it('un rectángulo o una L no se cruzan', () => {
+    const r = [p(0, 0), p(4, 0), p(4, 3), p(0, 3)].map(({ x, z }) => ({ x, y: z }));
+    const l = [[0, 0], [4, 0], [4, 2], [2, 2], [2, 4], [0, 4]].map(([x, y]) => ({ x, y }));
+    expect(contornoSeCruza(r)).toBe(false);
+    expect(contornoSeCruza(l)).toBe(false);
+    expect(contornoSeCruza([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }])).toBe(false);
   });
 });
