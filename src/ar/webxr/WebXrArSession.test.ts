@@ -2,13 +2,20 @@
 // La parte que solo se puede probar en un celular real está en la checklist del PR.
 import { describe, expect, it, vi } from 'vitest';
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
-import { FUNCIONES_REQUERIDAS, WebXrArSession, type Dibujante } from './WebXrArSession';
+import { FUNCIONES_REQUERIDAS, WebXrArSession, type Dibujante, type Escena } from './WebXrArSession';
 import { SesionFalsa, cuadro, pose, poseVisor, sistemaFalso } from './fakes-xr.test-utils';
 
 function armar(sesion = new SesionFalsa()) {
   const { xr, pedidos } = sistemaFalso(true, sesion);
   const dibujos: CalidadSeguimiento[] = [];
-  const dibujante: Dibujante = { dibujar: (_p, _v, _m, c) => dibujos.push(c), liberar: vi.fn() };
+  const escenas: Escena[] = [];
+  const dibujante: Dibujante = {
+    dibujar: (_p, _v, e) => {
+      escenas.push(e);
+      if (e.reticula) dibujos.push(e.calidad);
+    },
+    liberar: vi.fn(),
+  };
   const gl = {
     FRAMEBUFFER: 1,
     COLOR_BUFFER_BIT: 2,
@@ -36,7 +43,7 @@ function armar(sesion = new SesionFalsa()) {
     crearDibujante: () => dibujante,
   });
   const overlay = {} as HTMLElement;
-  return { ar, sesion, pedidos, dibujos, dibujante, overlay };
+  return { ar, sesion, pedidos, dibujos, escenas, dibujante, overlay };
 }
 
 describe('WebXrArSession.iniciar (R1.1)', () => {
@@ -162,6 +169,38 @@ describe('WebXrArSession por cuadro (R1.2, R1.4)', () => {
     sesion.entregar(16, cuadro(poseVisor(), null));
     expect(vistos).toHaveLength(2);
     error.mockRestore();
+  });
+});
+
+describe('WebXrArSession: línea en vivo (R1.2, R3.3)', () => {
+  it('estira la línea desde la marca hasta la retícula y deja fijas las líneas medidas', async () => {
+    const { ar, sesion, escenas, overlay } = armar();
+    await ar.iniciar(overlay);
+    sesion.entregar(0, cuadro(poseVisor(), pose({ x: 0, y: 0, z: -1 })));
+    expect(escenas.at(-1)!.lineaEnVivo.length).toBe(0);
+
+    ar.mostrarLineaEnVivo({ x: 0, y: 0, z: -1 });
+    sesion.entregar(16, cuadro(poseVisor(), pose({ x: 0.5, y: 0, z: -1 })));
+    const enVivo = escenas.at(-1)!.lineaEnVivo;
+    expect(enVivo.length).toBe(18);
+    expect(Math.max(...Array.from(enVivo).filter((_, i) => i % 3 === 0))).toBeCloseTo(0.5, 6);
+
+    ar.mostrarLineas([[{ x: 0, y: 0, z: -1 }, { x: 0.5, y: 0, z: -1 }]]);
+    ar.mostrarLineaEnVivo(null);
+    sesion.entregar(32, cuadro(poseVisor(), null));
+    expect(escenas.at(-1)!.lineasFijas.length).toBe(18);
+    expect(escenas.at(-1)!.lineaEnVivo.length).toBe(0);
+    expect(escenas.at(-1)!.reticula).toBeNull();
+  });
+
+  it('al terminar borra las líneas', async () => {
+    const { ar, sesion, escenas, overlay } = armar();
+    ar.mostrarLineas([[{ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }]]);
+    await ar.iniciar(overlay);
+    await ar.terminar();
+    await ar.iniciar(overlay);
+    sesion.entregar(0, cuadro(poseVisor(), null));
+    expect(escenas.at(-1)!.lineasFijas.length).toBe(0);
   });
 });
 
