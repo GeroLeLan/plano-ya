@@ -14,6 +14,7 @@
       #consejo { color: #ffa24d; min-height: 1.2em; }
       #botones { position: fixed; bottom: 1.5rem; left: 0; right: 0; text-align: center; }
       #marcar { font-size: 1.3rem; padding: 1rem 1.6rem; }
+      #resumen { font-weight: bold; color: #6fe08f; }
       .mala { color: #ffa24d; } .buena { color: #6fe08f; }
     </style>
   </head>
@@ -26,11 +27,15 @@
       <div id="panel">
         <div>Calidad: <b id="calidad">–</b> · Piso: <span id="piso">–</span></div>
         <div id="consejo"></div>
-        <div>Último tramo: <b id="tramo">–</b></div>
+        <div id="tramos">Tocá Marcar en la primera esquina.</div>
+        <div id="resumen"></div>
       </div>
       <div id="enVivo"></div>
       <div id="botones">
-        <button id="marcar">Marcar inicio</button>
+        <button id="deshacer">Deshacer</button>
+        <button id="marcar">Marcar</button>
+        <button id="cerrar">Cerrar</button>
+        <br />
         <button id="terminar">Terminar</button>
       </div>
     </div>
