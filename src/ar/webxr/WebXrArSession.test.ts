@@ -67,6 +67,31 @@ describe('WebXrArSession.iniciar (R1.1)', () => {
     await expect(ar.iniciar(overlay)).rejects.toThrow('ya está iniciada');
   });
 
+  it('un doble toque no abre dos sesiones', async () => {
+    const { ar, pedidos, overlay } = armar();
+    const [a, b] = await Promise.allSettled([ar.iniciar(overlay), ar.iniciar(overlay)]);
+    expect(a.status).toBe('fulfilled');
+    expect(b.status).toBe('rejected');
+    expect(pedidos).toHaveLength(1);
+  });
+
+  it('si el navegador rechaza la sesión, se puede volver a intentar', async () => {
+    const { xr, sesion } = sistemaFalso(true);
+    let rechazar = true;
+    const original = xr.requestSession.bind(xr);
+    xr.requestSession = async (m, o) => {
+      if (rechazar) throw new Error('NotAllowedError');
+      return original(m, o);
+    };
+    const ar = new WebXrArSession({ entorno: { isSecureContext: true, xr }, crearGL: () => {
+      throw new Error('sin WebGL');
+    } });
+    await expect(ar.iniciar({} as HTMLElement)).rejects.toThrow('NotAllowedError');
+    rechazar = false;
+    await expect(ar.iniciar({} as HTMLElement)).rejects.toThrow('sin WebGL');
+    expect(sesion.terminada).toBe(true);
+  });
+
   it('si falla el armado, cierra la sesión del navegador y propaga el error', async () => {
     const { xr, sesion } = sistemaFalso(true);
     const ar = new WebXrArSession({
@@ -153,6 +178,21 @@ describe('WebXrArSession.terminar', () => {
     expect(sesion.callbacks.size).toBe(0);
     expect(ar.marcarPunto()).toBeNull();
     await ar.terminar(); // idempotente
+  });
+
+  it('igual que la fake: al terminar borra los onReticula y olvida el piso', async () => {
+    const { ar: ar2, sesion: ses2 } = armar();
+    const cb = vi.fn();
+    ar2.onReticula(cb);
+    await ar2.iniciar({} as HTMLElement);
+    for (let i = 0; i < 6; i++) ses2.entregar(i * 16, cuadro(poseVisor(), pose({ x: 0, y: 0, z: -1 })));
+    expect(ar2.alturaPiso()).not.toBeNull();
+    const llamadas = cb.mock.calls.length;
+    await ar2.terminar();
+    expect(ar2.alturaPiso()).toBeNull();
+    await ar2.iniciar({} as HTMLElement);
+    ses2.entregar(200, cuadro(poseVisor(), null));
+    expect(cb.mock.calls.length).toBe(llamadas);
   });
 
   it('limpia también si el usuario sale con "atrás" (el navegador termina la sesión)', async () => {

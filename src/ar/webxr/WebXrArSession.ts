@@ -71,6 +71,8 @@ export class WebXrArSession implements ArSession {
 
   private readonly callbacks: CallbackReticula[] = [];
   private activa: Activa | null = null;
+  /** true desde que arranca iniciar(): un doble toque no abre dos sesiones. */
+  private ocupada = false;
   private ultimo: Punto3 | null = null;
   private piso: number | null = null;
 
@@ -90,15 +92,23 @@ export class WebXrArSession implements ArSession {
    * (Chrome rechaza requestSession sin gesto).
    */
   async iniciar(overlay: HTMLElement): Promise<void> {
-    if (this.activa) throw new Error('La sesión AR ya está iniciada');
+    if (this.ocupada) throw new Error('La sesión AR ya está iniciada');
     const xr = this.entorno.xr;
     if (!xr) throw new Error('Este navegador no tiene WebXR');
+    this.ocupada = true;
 
-    const sesion = await xr.requestSession(MODO, {
-      requiredFeatures: FUNCIONES_REQUERIDAS,
-      optionalFeatures: FUNCIONES_OPCIONALES,
-      domOverlay: { root: overlay },
-    });
+    let sesion: XrSesion;
+    try {
+      // Sin await antes: Chrome exige que requestSession salga del gesto del usuario.
+      sesion = await xr.requestSession(MODO, {
+        requiredFeatures: FUNCIONES_REQUERIDAS,
+        optionalFeatures: FUNCIONES_OPCIONALES,
+        domOverlay: { root: overlay },
+      });
+    } catch (e) {
+      this.ocupada = false;
+      throw e;
+    }
 
     let dibujante: Dibujante | null = null;
     try {
@@ -128,6 +138,7 @@ export class WebXrArSession implements ArSession {
     } catch (e) {
       dibujante?.liberar();
       this.activa = null;
+      this.ocupada = false;
       await sesion.end().catch(() => undefined);
       throw e;
     }
@@ -145,6 +156,7 @@ export class WebXrArSession implements ArSession {
     return this.piso;
   }
 
+  /** Al terminar se comporta como la FakeArSession: borra los onReticula y olvida el piso. */
   async terminar(): Promise<void> {
     const activa = this.activa;
     if (!activa) return;
@@ -190,10 +202,13 @@ export class WebXrArSession implements ArSession {
   private limpiar(activa: Activa): void {
     if (this.activa !== activa) return;
     this.activa = null;
+    this.ocupada = false;
     activa.sesion.cancelAnimationFrame(activa.idCuadro);
     activa.fuente.cancel();
     activa.dibujante.liberar();
     this.ultimo = null;
+    this.piso = null;
+    this.callbacks.length = 0;
   }
 }
 
