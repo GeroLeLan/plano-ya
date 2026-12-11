@@ -1,0 +1,165 @@
+// Ciclo de vida de la sesión WebXR con un navegador falso: R1.1, R1.2, R1.4.
+// La parte que solo se puede probar en un celular real está en la checklist del PR.
+import { describe, expect, it, vi } from 'vitest';
+import type { CalidadSeguimiento, Punto3 } from '../ArSession';
+import { FUNCIONES_REQUERIDAS, WebXrArSession, type Dibujante } from './WebXrArSession';
+import { SesionFalsa, cuadro, pose, poseVisor, sistemaFalso } from './fakes-xr.test-utils';
+
+function armar(sesion = new SesionFalsa()) {
+  const { xr, pedidos } = sistemaFalso(true, sesion);
+  const dibujos: CalidadSeguimiento[] = [];
+  const dibujante: Dibujante = { dibujar: (_p, _v, _m, c) => dibujos.push(c), liberar: vi.fn() };
+  const gl = {
+    FRAMEBUFFER: 1,
+    COLOR_BUFFER_BIT: 2,
+    DEPTH_BUFFER_BIT: 4,
+    BLEND: 5,
+    SRC_ALPHA: 6,
+    ONE_MINUS_SRC_ALPHA: 7,
+    bindFramebuffer: vi.fn(),
+    clearColor: vi.fn(),
+    clear: vi.fn(),
+    enable: vi.fn(),
+    blendFunc: vi.fn(),
+    viewport: vi.fn(),
+  } as unknown as WebGL2RenderingContext;
+  class CapaFalsa {
+    framebuffer = null;
+    getViewport() {
+      return { x: 0, y: 0, width: 100, height: 200 };
+    }
+  }
+  const ar = new WebXrArSession({
+    entorno: { isSecureContext: true, xr },
+    crearGL: () => gl,
+    CapaWebGL: CapaFalsa,
+    crearDibujante: () => dibujante,
+  });
+  const overlay = {} as HTMLElement;
+  return { ar, sesion, pedidos, dibujos, dibujante, overlay };
+}
+
+describe('WebXrArSession.iniciar (R1.1)', () => {
+  it('pide immersive-ar con hit-test obligatorio y dom-overlay sobre el overlay', async () => {
+    const { ar, pedidos, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0].modo).toBe('immersive-ar');
+    expect(pedidos[0].opciones).toMatchObject({
+      requiredFeatures: FUNCIONES_REQUERIDAS,
+      optionalFeatures: expect.arrayContaining(['dom-overlay']),
+      domOverlay: { root: overlay },
+    });
+    expect(sesion.baseLayer).not.toBeNull();
+  });
+
+  it("usa 'local' si el equipo no tiene 'local-floor'", async () => {
+    const s = new SesionFalsa();
+    s.sinLocalFloor = true;
+    const { ar, overlay } = armar(s);
+    await ar.iniciar(overlay);
+    expect(s.espaciosPedidos).toEqual(['local-floor', 'local', 'viewer']);
+  });
+
+  it('no deja iniciar dos veces', async () => {
+    const { ar, overlay } = armar();
+    await ar.iniciar(overlay);
+    await expect(ar.iniciar(overlay)).rejects.toThrow('ya está iniciada');
+  });
+
+  it('si falla el armado, cierra la sesión del navegador y propaga el error', async () => {
+    const { xr, sesion } = sistemaFalso(true);
+    const ar = new WebXrArSession({
+      entorno: { isSecureContext: true, xr },
+      crearGL: () => {
+        throw new Error('sin WebGL');
+      },
+    });
+    await expect(ar.iniciar({} as HTMLElement)).rejects.toThrow('sin WebGL');
+    expect(sesion.terminada).toBe(true);
+  });
+});
+
+describe('WebXrArSession por cuadro (R1.2, R1.4)', () => {
+  it('avisa la retícula, marca el punto y dibuja con la calidad', async () => {
+    const { ar, sesion, dibujos, overlay } = armar();
+    const vistos: Array<[Punto3 | null, CalidadSeguimiento]> = [];
+    ar.onReticula((p, c) => vistos.push([p, c]));
+    await ar.iniciar(overlay);
+
+    sesion.entregar(0, cuadro(poseVisor(), pose({ x: 1, y: 0, z: -2 })));
+    expect(vistos.at(-1)).toEqual([{ x: 1, y: 0, z: -2 }, 'buena']);
+    expect(ar.marcarPunto()).toEqual({ x: 1, y: 0, z: -2 });
+    expect(dibujos).toEqual(['buena']);
+
+    sesion.entregar(16, cuadro(poseVisor(), null));
+    expect(vistos.at(-1)).toEqual([null, 'mala']);
+    expect(ar.marcarPunto()).toBeNull();
+  });
+
+  it('marcarPunto devuelve una copia', async () => {
+    const { ar, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    sesion.entregar(0, cuadro(poseVisor(), pose({ x: 1, y: 0, z: 0 })));
+    const p = ar.marcarPunto()!;
+    p.x = 99;
+    expect(ar.marcarPunto()!.x).toBe(1);
+  });
+
+  it('calidad mala si el navegador perdió el seguimiento', async () => {
+    const { ar, sesion, overlay } = armar();
+    const vistos: CalidadSeguimiento[] = [];
+    ar.onReticula((_p, c) => vistos.push(c));
+    await ar.iniciar(overlay);
+    sesion.entregar(0, cuadro(poseVisor(undefined, true), pose({ x: 0, y: 0, z: -1 })));
+    sesion.entregar(16, cuadro(null, null));
+    expect(vistos).toEqual(['mala', 'mala']);
+  });
+
+  it('detecta la altura del piso con impactos horizontales', async () => {
+    const { ar, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    expect(ar.alturaPiso()).toBeNull();
+    for (let i = 0; i < 6; i++) sesion.entregar(i * 16, cuadro(poseVisor(), pose({ x: i * 0.1, y: 0.01, z: -1 })));
+    expect(ar.alturaPiso()).toBeCloseTo(0.01, 6);
+  });
+
+  it('un error en un callback de la UI no corta el loop', async () => {
+    const { ar, sesion, overlay } = armar();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const vistos: number[] = [];
+    ar.onReticula(() => {
+      throw new Error('UI rota');
+    });
+    ar.onReticula(() => vistos.push(1));
+    await ar.iniciar(overlay);
+    sesion.entregar(0, cuadro(poseVisor(), null));
+    sesion.entregar(16, cuadro(poseVisor(), null));
+    expect(vistos).toHaveLength(2);
+    error.mockRestore();
+  });
+});
+
+describe('WebXrArSession.terminar', () => {
+  it('cierra la sesión, libera recursos y deja de avisar', async () => {
+    const { ar, sesion, dibujante, overlay } = armar();
+    const cb = vi.fn();
+    ar.onReticula(cb);
+    await ar.iniciar(overlay);
+    await ar.terminar();
+    expect(sesion.terminada).toBe(true);
+    expect(sesion.fuenteCancelada).toBe(true);
+    expect(dibujante.liberar).toHaveBeenCalledOnce();
+    expect(sesion.callbacks.size).toBe(0);
+    expect(ar.marcarPunto()).toBeNull();
+    await ar.terminar(); // idempotente
+  });
+
+  it('limpia también si el usuario sale con "atrás" (el navegador termina la sesión)', async () => {
+    const { ar, sesion, dibujante, overlay } = armar();
+    await ar.iniciar(overlay);
+    await sesion.end();
+    expect(dibujante.liberar).toHaveBeenCalledOnce();
+    await expect(ar.iniciar(overlay)).resolves.toBeUndefined(); // se puede volver a iniciar
+  });
+});
