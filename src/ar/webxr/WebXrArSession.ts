@@ -5,6 +5,7 @@
 // inyectan con valores por defecto reales, así los tests corren en Node con fakes.
 import type { ArSession, CalidadSeguimiento, Punto3 } from '../ArSession';
 import { ProcesadorCuadros, type ResultadoCuadro } from './procesador';
+import { Lineas, segmentosDe, verticesSegmentos } from './lineas';
 import { Reticula } from './reticula';
 import { diagnosticarSoporte, entornoDelNavegador, type EntornoSoporte } from './soporte';
 import type {
@@ -19,10 +20,35 @@ import type {
 type GL = WebGLRenderingContext | WebGL2RenderingContext;
 type CallbackReticula = (punto: Punto3 | null, calidad: CalidadSeguimiento) => void;
 
-/** Lo que se dibuja en cada cuadro. En producción es la retícula WebGL. */
+/** Lo que hay que dibujar en un cuadro. */
+export interface Escena {
+  /** Matriz de la superficie apuntada para la retícula, o null si no hay. */
+  reticula: Float32Array | null;
+  /** Triángulos de las líneas fijas y de la línea en vivo (ver lineas.ts). */
+  lineasFijas: Float32Array;
+  lineaEnVivo: Float32Array;
+  calidad: CalidadSeguimiento;
+}
+
+/** Dibuja la escena en una vista. En producción es WebGL (retícula + líneas). */
 export interface Dibujante {
-  dibujar(proyeccion: Float32Array, vista: Float32Array, modelo: Float32Array, calidad: CalidadSeguimiento): void;
+  dibujar(proyeccion: Float32Array, vista: Float32Array, escena: Escena): void;
   liberar(): void;
+}
+
+function dibujantePorDefecto(gl: GL): Dibujante {
+  const reticula = new Reticula(gl);
+  const lineas = new Lineas(gl);
+  return {
+    dibujar(proyeccion, vista, e) {
+      lineas.dibujar(proyeccion, vista, e.lineasFijas, e.lineaEnVivo, e.calidad);
+      if (e.reticula) reticula.dibujar(proyeccion, vista, e.reticula, e.calidad);
+    },
+    liberar() {
+      lineas.liberar();
+      reticula.liberar();
+    },
+  };
 }
 
 export interface OpcionesWebXr {
@@ -75,12 +101,14 @@ export class WebXrArSession implements ArSession {
   private ocupada = false;
   private ultimo: Punto3 | null = null;
   private piso: number | null = null;
+  private lineasFijas: Float32Array = new Float32Array(0);
+  private inicioEnVivo: Punto3 | null = null;
 
   constructor(opciones: OpcionesWebXr = {}) {
     this.entorno = opciones.entorno ?? entornoDelNavegador();
     this.crearGL = opciones.crearGL ?? crearGLPorDefecto;
     this.CapaWebGL = opciones.CapaWebGL ? () => opciones.CapaWebGL! : capaPorDefecto;
-    this.crearDibujante = opciones.crearDibujante ?? ((gl) => new Reticula(gl));
+    this.crearDibujante = opciones.crearDibujante ?? dibujantePorDefecto;
   }
 
   async soportado(): Promise<boolean> {
@@ -117,7 +145,8 @@ export class WebXrArSession implements ArSession {
       await sesion.updateRenderState({ baseLayer: capa });
       const espacio = await pedirEspacio(sesion);
       const visor = await sesion.requestReferenceSpace('viewer');
-      const fuente = await sesion.requestHitTestSource({ space: visor });
+      // Solo planos detectados: los "puntos sueltos" de ARCore tiemblan más.
+      const fuente = await sesion.requestHitTestSource({ space: visor, entityTypes: ['plane'] });
       dibujante = this.crearDibujante(gl);
 
       this.ultimo = null;
@@ -156,6 +185,18 @@ export class WebXrArSession implements ArSession {
     return this.piso;
   }
 
+  // --- Feedback visual (extra de WebXR, fuera del contrato ArSession) ---
+
+  /** Dibuja líneas fijas en el espacio AR: cada elemento es una polilínea (p. ej. tramos ya medidos). */
+  mostrarLineas(lineas: ReadonlyArray<readonly Punto3[]>): void {
+    this.lineasFijas = verticesSegmentos(lineas.flatMap((l) => segmentosDe(l)));
+  }
+
+  /** Dibuja una línea que va de `desde` a la retícula y se estira en vivo; null la oculta. */
+  mostrarLineaEnVivo(desde: Punto3 | null): void {
+    this.inicioEnVivo = desde ? { ...desde } : null;
+  }
+
   /** Al terminar se comporta como la FakeArSession: borra los onReticula y olvida el piso. */
   async terminar(): Promise<void> {
     const activa = this.activa;
@@ -188,14 +229,21 @@ export class WebXrArSession implements ArSession {
     gl.bindFramebuffer(gl.FRAMEBUFFER, capa.framebuffer);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!r.poseVisor || !r.matrizImpacto) return;
+    if (!r.poseVisor) return;
+    const escena: Escena = {
+      reticula: r.matrizImpacto,
+      lineasFijas: this.lineasFijas,
+      lineaEnVivo:
+        this.inicioEnVivo && r.punto ? verticesSegmentos([[this.inicioEnVivo, r.punto]]) : new Float32Array(0),
+      calidad: r.calidad,
+    };
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const vista of r.poseVisor.views) {
       const vp = capa.getViewport(vista);
       if (!vp) continue;
       gl.viewport(vp.x, vp.y, vp.width, vp.height);
-      dibujante.dibujar(vista.projectionMatrix, vista.transform.inverse.matrix, r.matrizImpacto, r.calidad);
+      dibujante.dibujar(vista.projectionMatrix, vista.transform.inverse.matrix, escena);
     }
   }
 
@@ -209,6 +257,8 @@ export class WebXrArSession implements ArSession {
     this.ultimo = null;
     this.piso = null;
     this.callbacks.length = 0;
+    this.lineasFijas = new Float32Array(0);
+    this.inicioEnVivo = null;
   }
 }
 

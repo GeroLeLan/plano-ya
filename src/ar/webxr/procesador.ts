@@ -2,10 +2,12 @@
 // para poder testearla con cuadros falsos (CLAUDE.md, regla 6).
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
 import { EvaluadorCalidad } from './calidad';
-import { EstimadorPiso, esHorizontalHaciaArriba } from './piso';
+import { Estabilizador } from './estabilizador';
+import { EstimadorPiso, TOLERANCIA_PISO, esHorizontalHaciaArriba, normalDe } from './piso';
 import type { XrCuadro, XrEspacio, XrFuenteHitTest, XrPoseVisor } from './xr-tipos';
 
 export interface ResultadoCuadro {
+  /** Punto apuntado, estabilizado y pegado al piso si corresponde. */
   punto: Punto3 | null;
   calidad: CalidadSeguimiento;
   /** Pose del celular (para dibujar), o null si el navegador no la dio. */
@@ -17,6 +19,7 @@ export interface ResultadoCuadro {
 export class ProcesadorCuadros {
   private readonly calidad = new EvaluadorCalidad();
   private readonly piso = new EstimadorPiso();
+  private readonly estabilizador = new Estabilizador();
 
   constructor(
     private readonly espacio: XrEspacio,
@@ -26,18 +29,41 @@ export class ProcesadorCuadros {
   procesar(tiempoMs: number, cuadro: XrCuadro): ResultadoCuadro {
     const poseVisor = cuadro.getViewerPose(this.espacio) ?? null;
     if (!poseVisor) {
+      this.estabilizador.agregar(null, tiempoMs);
       return { punto: null, calidad: 'mala', poseVisor: null, matrizImpacto: null };
     }
+    const t = poseVisor.transform;
 
     const impacto = cuadro.getHitTestResults(this.fuente)[0]?.getPose(this.espacio) ?? null;
-    let punto: Punto3 | null = null;
+    let crudo: Punto3 | null = null;
+    let horizontal = false;
+    let distanciaImpacto: number | undefined;
+    let incidencia: number | undefined;
     if (impacto) {
       const p = impacto.transform.position;
-      punto = { x: p.x, y: p.y, z: p.z };
-      if (esHorizontalHaciaArriba(impacto.transform.orientation)) this.piso.agregar(p.y);
+      crudo = { x: p.x, y: p.y, z: p.z };
+      horizontal = esHorizontalHaciaArriba(impacto.transform.orientation);
+      if (horizontal) this.piso.agregar(p.y);
+
+      const dx = p.x - t.position.x;
+      const dy = p.y - t.position.y;
+      const dz = p.z - t.position.z;
+      distanciaImpacto = Math.hypot(dx, dy, dz);
+      if (distanciaImpacto > 0) {
+        const n = normalDe(impacto.transform.orientation);
+        incidencia = Math.abs(n.x * dx + n.y * dy + n.z * dz) / distanciaImpacto;
+      }
+    }
+    this.estabilizador.agregar(crudo, tiempoMs);
+
+    let punto = this.estabilizador.punto();
+    // Pegar al piso: los puntos del piso quedan todos a la misma altura,
+    // así un tramo medido en el piso no suma error vertical.
+    const piso = this.piso.altura();
+    if (punto && horizontal && piso !== null && Math.abs(punto.y - piso) < TOLERANCIA_PISO) {
+      punto = { ...punto, y: piso };
     }
 
-    const t = poseVisor.transform;
     const calidad = this.calidad.evaluar({
       hayImpacto: punto !== null,
       posicionEmulada: poseVisor.emulatedPosition,
@@ -49,6 +75,8 @@ export class ProcesadorCuadros {
         w: t.orientation.w,
       },
       tiempoMs,
+      distanciaImpacto,
+      incidencia,
     });
 
     return { punto, calidad, poseVisor, matrizImpacto: impacto ? impacto.transform.matrix : null };

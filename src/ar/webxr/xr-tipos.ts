@@ -66,7 +66,7 @@ export type XrCallbackCuadro = (tiempo: number, cuadro: XrCuadro) => void;
 
 export interface XrSesion {
   requestReferenceSpace(tipo: string): Promise<XrEspacio>;
-  requestHitTestSource(opciones: { space: XrEspacio }): Promise<XrFuenteHitTest>;
+  requestHitTestSource(opciones: { space: XrEspacio; entityTypes?: string[] }): Promise<XrFuenteHitTest>;
   requestAnimationFrame(cb: XrCallbackCuadro): number;
   cancelAnimationFrame(id: number): void;
   updateRenderState(estado: { baseLayer?: XrCapaWebGL }): void | Promise<void>;
