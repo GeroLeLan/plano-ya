@@ -15,6 +15,15 @@
 4. **Un PR por tarea**, chico, con tests y el ID de tarea en el título (`T1.1: geometría`).
 5. **Trazabilidad:** cada test/PR menciona el requisito (R1.3, NF1…).
 6. **Paralelo solo si no comparten archivos.** Por eso cada tarea lista lo que toca.
+7. **El modelo más simple que alcance.** Cada agente usa el modelo más barato que pueda hacer bien su tarea:
+
+| Modelo | Para qué | Tareas |
+|--------|----------|--------|
+| **Opus** | Lo complejo o con mucha incertidumbre | T1.1 geometría, T1.4 WebXR, lote 2 (integración), orquestador |
+| **Sonnet** | Lo mecánico, con contratos y tests claros | T1.2 modelo, T1.3 AR simulada, T1.5 plano SVG, T1.6 guardado, revisor |
+| **Haiku** | Lo mínimo | Renombres, docs, chequeos rápidos |
+
+Si un agente con un modelo más simple se traba o el revisor rechaza dos veces su PR, se reintenta con el modelo de arriba.
 
 ## Flujo por lote
 ```
