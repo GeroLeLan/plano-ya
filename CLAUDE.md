@@ -10,6 +10,7 @@ Se trabaja con SDD: **la spec en `spec/` es la fuente de verdad.** Leé `spec/ag
 4. Un PR por tarea, chico, con tests. Título con el ID: `T1.1: geometría`.
 5. Cada test y cada PR cita el requisito que cubre (R1.3, NF1…).
 6. Todo lo que no sea `src/ar/webxr/**` tiene que poder testearse sin celular (usá `src/ar/fake/`).
+7. Usá el modelo más simple que alcance para la tarea (Opus para lo complejo, Sonnet para lo mecánico, Haiku para lo mínimo). La tabla está en `spec/agents.md`, regla 7.
 
 ## Comandos
 - `npm ci`: instalar dependencias.

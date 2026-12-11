@@ -42,6 +42,8 @@ interface Ubicacion { x: number; y: number; rotacion: number }                  
 interface Ambiente { id: string; nombre: string; esquinas: Punto2[]; alto: number; correcciones: Correccion[]; ubicacion: Ubicacion }
 interface Proyecto { id: string; nombre: string; version: 1; ambientes: Ambiente[] }
 ```
+**Convención piso (T1.1):** WebXR usa y hacia arriba, así que el piso es el plano XZ. Un `Punto3` (x, y, z) se proyecta a `Punto2` (x, z). Es la vista desde arriba sin espejar si se dibuja con la y hacia abajo (SVG): x crece a la derecha, y z, que apunta al usuario, crece hacia abajo. `plan2d` dibuja `Punto2` tal cual en SVG, sin invertir la y. Fuente: `src/core/geometry/proyeccion.ts`.
+
 Cambios en T0.2 respecto de v0.3: se definió `Correccion` (no estaba), se agregó `ubicacion` al Ambiente para el plano general (R2.2) y `onRetícula` pasó a `onReticula` (sin tilde en nombres de código).
 
 ## Flujo de medición
