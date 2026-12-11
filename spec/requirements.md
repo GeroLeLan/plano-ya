@@ -1,6 +1,6 @@
 # Requisitos (borrador v0.2)
 
-> Estado: BORRADOR para revisión de Rori. Lo marcado con **[DECIDIR]** está pendiente.
+> Estado: v0.3, alcance aprobado por Rori el 2026-12-11.
 
 ## Visión
 Una app de celular que, usando la cámara, mide las dimensiones de una habitación y de un departamento completo, y entrega un plano con medidas y superficies.
@@ -13,9 +13,9 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 | # | Tema | Opciones | Recomendación |
 |---|------|----------|---------------|
 | D1 | Plataforma de la v1 ✅ | Página web (WebXR, Chrome Android) | Decidido 2026-12-11 |
-| D2 | Precisión objetivo **[DECIDIR]** | ±1 cm · ±2–5 cm · ±10 cm | ±2–5 cm en paredes de hasta 5 m |
-| D3 | Qué entrega **[DECIDIR]** | Plano 2D, m², 3D, export | Plano 2D + m² por ambiente y total + export PDF/PNG |
-| D4 | Cuenta/nube | Sin cuenta, todo local · Con cuenta | Sin cuenta en la v1 |
+| D2 | Precisión objetivo ✅ | ±2–5 cm en paredes de hasta 5 m | Decidido 2026-12-11 |
+| D3 | Qué entrega ✅ | Plano 2D + m² por ambiente y total + export PDF/PNG | Decidido 2026-12-11 |
+| D4 | Cuenta/nube ✅ | Sin cuenta, todo local en el celular | Decidido 2026-12-11 |
 
 ## Requisitos funcionales (EARS)
 **R1. Escanear una habitación**

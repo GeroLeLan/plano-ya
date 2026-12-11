@@ -15,4 +15,4 @@ Primero se escribe y revisa la especificación; recién después se escribe cód
 
 ## Estado
 
-Spec v0.2. Falta confirmar el alcance (precisión, entregables, sin nube) antes de arrancar la tarea T0.1.
+Spec v0.3: alcance aprobado (±2–5 cm, plano 2D con m², export PDF/PNG, sin nube). Siguiente tarea: T0.1.
