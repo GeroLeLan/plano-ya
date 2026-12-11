@@ -110,61 +110,199 @@ export function renombrarAmbiente(ambiente: Ambiente, nombre: string): Ambiente 
   return { ...ambiente, nombre: nombreValido(nombre) };
 }
 
-/** Largo del lado `lado` (de esquinas[lado] a esquinas[lado + 1], cerrando el polígono). */
-export function largoLado(ambiente: Ambiente, lado: number): number {
-  const n = ambiente.esquinas.length;
+// ------------------------------------------------------------ Correcciones
+//
+// Regla (R3.2), para pasar a design.md:
+// 1. `ambiente.esquinas` guarda siempre los puntos ORIGINALES del escaneo.
+//    `ambiente.correcciones` es la lista de correcciones en el orden en que se
+//    hicieron. La geometría corregida se calcula con `esquinasCorregidas`.
+// 2. Cada corrección es una restricción: "el lado i mide L". Se aplican en orden,
+//    siempre desde los puntos originales, y al final se cumplen todas.
+// 3. Aplicar una corrección = trasladar una cadena de esquinas en la dirección
+//    del lado. La cadena arranca en la esquina final del lado y sigue mientras
+//    el lado siguiente sea perpendicular (trasladarlo no cambia su largo). El
+//    primer lado no perpendicular "absorbe" el cambio:
+//    - si el lado corregido no tiene paralelos (ej. la diagonal de una ochava),
+//      se mueve solo su esquina final;
+//    - en un rectángulo se mueven las dos esquinas del extremo y la pared de
+//      enfrente también cambia, así sigue siendo un rectángulo.
+// 4. Si el lado que absorbe ya tiene una corrección, se prueba la cadena hacia
+//    atrás (moviendo la esquina inicial). Si las dos chocan, se prueba aplicar
+//    la corrección pisada después de la nueva (puede encontrar otro lado que
+//    absorba). Si igual chocan, gana la más nueva: la vieja se descarta y se
+//    devuelve para que la UI avise.
+
+const EPS_LARGO = 1e-9;
+/** |cos| por debajo de esto se considera perpendicular (≈ 6°). */
+const TOL_PERPENDICULAR = 0.1;
+
+function largoEn(esquinas: Punto2[], lado: number): number {
+  return distancia(esquinas[lado], esquinas[(lado + 1) % esquinas.length]);
+}
+
+function validarLado(n: number, lado: number): void {
   if (!Number.isInteger(lado) || lado < 0 || lado >= n) {
     throw new ErrorModelo(`El lado ${lado} no existe (el ambiente tiene ${n} lados).`);
   }
-  return distancia(ambiente.esquinas[lado], ambiente.esquinas[(lado + 1) % n]);
+}
+
+interface Cadena {
+  /** Esquinas que se trasladan. */
+  mover: number[];
+  /** Lado que absorbe el cambio de largo. */
+  absorbe: number;
+  /** Hacia dónde se trasladan (múltiplo de la dirección del lado). */
+  signo: 1 | -1;
+}
+
+function esPerpendicular(esquinas: Punto2[], lado: number, ux: number, uy: number): boolean {
+  const n = esquinas.length;
+  const a = esquinas[lado];
+  const b = esquinas[(lado + 1) % n];
+  const largo = distancia(a, b);
+  if (largo < EPS_LARGO) return true;
+  return Math.abs(((b.x - a.x) * ux + (b.y - a.y) * uy) / largo) < TOL_PERPENDICULAR;
+}
+
+function cadenaAdelante(esquinas: Punto2[], lado: number, ux: number, uy: number): Cadena {
+  const n = esquinas.length;
+  const mover: number[] = [];
+  let v = (lado + 1) % n;
+  while (true) {
+    mover.push(v);
+    if (!esPerpendicular(esquinas, v, ux, uy) || mover.length >= n - 1) {
+      return { mover, absorbe: v, signo: 1 };
+    }
+    v = (v + 1) % n;
+  }
+}
+
+function cadenaAtras(esquinas: Punto2[], lado: number, ux: number, uy: number): Cadena {
+  const n = esquinas.length;
+  const mover: number[] = [];
+  let v = lado;
+  while (true) {
+    mover.push(v);
+    const anterior = (v - 1 + n) % n;
+    if (!esPerpendicular(esquinas, anterior, ux, uy) || mover.length >= n - 1) {
+      return { mover, absorbe: anterior, signo: -1 };
+    }
+    v = anterior;
+  }
+}
+
+/** Aplica una corrección sobre `esquinas`. Devuelve las esquinas nuevas y qué lado absorbió el cambio. */
+function aplicarUna(
+  esquinas: Punto2[],
+  c: Correccion,
+  protegidos: Set<number>,
+): { esquinas: Punto2[]; absorbe: number } {
+  const n = esquinas.length;
+  const actual = largoEn(esquinas, c.lado);
+  if (actual < EPS_LARGO) throw new ErrorModelo(`El lado ${c.lado} mide 0: no se puede corregir.`);
+  const delta = c.largoCorregido - actual;
+  if (Math.abs(delta) < EPS_LARGO) return { esquinas, absorbe: -1 };
+
+  const a = esquinas[c.lado];
+  const b = esquinas[(c.lado + 1) % n];
+  const ux = (b.x - a.x) / actual;
+  const uy = (b.y - a.y) / actual;
+
+  const adelante = cadenaAdelante(esquinas, c.lado, ux, uy);
+  const atras = cadenaAtras(esquinas, c.lado, ux, uy);
+  const cadena =
+    !protegidos.has(adelante.absorbe) || protegidos.has(atras.absorbe) ? adelante : atras;
+
+  const nuevas = esquinas.map((p) => ({ ...p }));
+  for (const v of cadena.mover) {
+    nuevas[v] = { x: nuevas[v].x + cadena.signo * delta * ux, y: nuevas[v].y + cadena.signo * delta * uy };
+  }
+
+  // El lado que absorbe no puede quedar en 0 ni darse vuelta (el ambiente quedaría cruzado).
+  const k = cadena.absorbe;
+  const viejo = { x: esquinas[(k + 1) % n].x - esquinas[k].x, y: esquinas[(k + 1) % n].y - esquinas[k].y };
+  const nuevo = { x: nuevas[(k + 1) % n].x - nuevas[k].x, y: nuevas[(k + 1) % n].y - nuevas[k].y };
+  if (Math.hypot(nuevo.x, nuevo.y) < EPS_LARGO || viejo.x * nuevo.x + viejo.y * nuevo.y <= 0) {
+    throw new ErrorModelo(
+      `Corregir el lado ${c.lado} a ${c.largoCorregido} m deforma el ambiente (el lado ${k} quedaría invertido).`,
+    );
+  }
+  return { esquinas: nuevas, absorbe: k };
+}
+
+/**
+ * Aplica `correcciones` (en el orden en que se hicieron) a los puntos originales.
+ * Si una corrección pisa a otra, primero prueba aplicar la pisada después
+ * (puede encontrar otro lado que absorba). Si igual chocan, descarta la más
+ * vieja de las dos y vuelve a empezar.
+ */
+function resolver(
+  originales: Punto2[],
+  correcciones: Correccion[],
+): { esquinas: Punto2[]; aplicadas: Correccion[]; descartadas: Correccion[] } {
+  const edad = new Map(correcciones.map((c, i) => [c, i]));
+  let orden = [...correcciones];
+  const descartadas: Correccion[] = [];
+  let probados = new Set<string>();
+  reintento: while (true) {
+    probados.add(orden.map((c) => edad.get(c)).join(','));
+    let esquinas = originales;
+    const protegidos = new Map<number, Correccion>();
+    for (const c of orden) {
+      const r = aplicarUna(esquinas, c, new Set(protegidos.keys()));
+      esquinas = r.esquinas;
+      const pisada = protegidos.get(r.absorbe);
+      if (pisada) {
+        const reordenado = orden.filter((x) => x !== pisada);
+        reordenado.splice(reordenado.indexOf(c) + 1, 0, pisada);
+        if (!probados.has(reordenado.map((x) => edad.get(x)).join(','))) {
+          orden = reordenado;
+        } else {
+          const vieja = edad.get(pisada)! < edad.get(c)! ? pisada : c;
+          descartadas.push(vieja);
+          orden = orden.filter((x) => x !== vieja);
+          probados = new Set();
+        }
+        continue reintento;
+      }
+      protegidos.set(c.lado, c);
+    }
+    return { esquinas, aplicadas: correcciones.filter((c) => orden.includes(c)), descartadas };
+  }
+}
+
+/** Esquinas con todas las correcciones aplicadas: lo que hay que dibujar y medir (R1.3, R3.2). */
+export function esquinasCorregidas(ambiente: Ambiente): Punto2[] {
+  return resolver(ambiente.esquinas, ambiente.correcciones).esquinas;
+}
+
+/** Largo actual (corregido) del lado `lado`, de esquinas[lado] a esquinas[lado + 1]. */
+export function largoLado(ambiente: Ambiente, lado: number): number {
+  validarLado(ambiente.esquinas.length, lado);
+  return largoEn(esquinasCorregidas(ambiente), lado);
+}
+
+export interface ResultadoCorreccion {
+  ambiente: Ambiente;
+  /** Correcciones viejas que chocaban con la nueva y se sacaron. La UI tiene que avisarlas. */
+  descartadas: Correccion[];
 }
 
 /**
  * Corrige a mano el largo de un lado (ej. medido con cinta métrica) y recalcula
- * las esquinas (R3.2).
- *
- * Cómo recalcula: estira (o encoge) todo el ambiente en la dirección de ese lado,
- * tomando como fijo el inicio del lado (esquinas[lado]). Es una transformación
- * afín, así que:
- * - el lado corregido queda exactamente con `largoCorregido`;
- * - los lados paralelos se estiran igual (en un rectángulo, la pared de enfrente
- *   también queda corregida y sigue siendo un rectángulo);
- * - los lados perpendiculares no cambian;
- * - los ángulos rectos se mantienen rectos.
- *
- * Queda registrada una `Correccion` por lado. Si el lado ya estaba corregido, se
- * reemplaza y `largoMedido` sigue siendo el largo original del escaneo.
+ * (R3.2). Ver la regla completa arriba. `largoMedido` es el largo del escaneo
+ * original. Si el lado ya tenía una corrección, se reemplaza y pasa a ser la más nueva.
  */
-export function corregirLado(ambiente: Ambiente, lado: number, largoCorregido: number): Ambiente {
+export function corregirLado(ambiente: Ambiente, lado: number, largoCorregido: number): ResultadoCorreccion {
   numeroValido(largoCorregido, 'El largo corregido');
-  const actual = largoLado(ambiente, lado);
-  if (actual === 0) {
+  validarLado(ambiente.esquinas.length, lado);
+  const largoMedido = largoEn(ambiente.esquinas, lado);
+  if (largoMedido < EPS_LARGO) {
     throw new ErrorModelo(`El lado ${lado} mide 0: no se puede corregir.`);
   }
 
-  const n = ambiente.esquinas.length;
-  const origen = ambiente.esquinas[lado];
-  const fin = ambiente.esquinas[(lado + 1) % n];
-  const ux = (fin.x - origen.x) / actual;
-  const uy = (fin.y - origen.y) / actual;
-  const factor = largoCorregido / actual;
-
-  const esquinas = ambiente.esquinas.map((p) => {
-    // Cuánto avanza el punto en la dirección del lado, medido desde el origen.
-    const t = (p.x - origen.x) * ux + (p.y - origen.y) * uy;
-    const extra = (factor - 1) * t;
-    return { x: p.x + extra * ux, y: p.y + extra * uy };
-  });
-
-  const anterior = ambiente.correcciones.find((c) => c.lado === lado);
-  const correccion: Correccion = {
-    lado,
-    largoMedido: anterior ? anterior.largoMedido : actual,
-    largoCorregido,
-  };
-  const correcciones = [...ambiente.correcciones.filter((c) => c.lado !== lado), correccion].sort(
-    (a, b) => a.lado - b.lado,
-  );
-
-  return { ...ambiente, esquinas, correcciones };
+  const nueva: Correccion = { lado, largoMedido, largoCorregido };
+  const pedidas = [...ambiente.correcciones.filter((c) => c.lado !== lado), nueva];
+  const { aplicadas, descartadas } = resolver(ambiente.esquinas, pedidas);
+  return { ambiente: { ...ambiente, correcciones: aplicadas }, descartadas };
 }
