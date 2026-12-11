@@ -1,4 +1,4 @@
-# Diseño (borrador v0.2)
+# Diseño (v0.4)
 
 > Decisión D1 tomada (2026-12-11): **v1 = página web con WebXR para Chrome de Android.** iPhone con LiDAR queda como posible v2 (ver "Alternativas descartadas").
 
@@ -25,20 +25,24 @@ src/
 └── ui/                Pantallas: lista de proyectos, escaneo, revisión, export.
 ```
 
-Contrato central (todos dependen de esto, se define primero):
+Contrato central (todos dependen de esto, se define primero). Fuente: `src/core/model/types.ts` y `src/ar/ArSession.ts` (T0.2).
 ```ts
 interface Punto3 { x: number; y: number; z: number }      // metros, espacio AR
 interface ArSession {
   soportado(): Promise<boolean>;
   iniciar(overlay: HTMLElement): Promise<void>;
-  onRetícula(cb: (p: Punto3 | null, calidad: 'buena'|'mala') => void): void;
+  onReticula(cb: (p: Punto3 | null, calidad: 'buena'|'mala') => void): void;
   marcarPunto(): Punto3 | null;      // punto actual del hit-test
   alturaPiso(): number | null;
   terminar(): Promise<void>;
 }
-interface Ambiente { id: string; nombre: string; esquinas: {x:number; y:number}[]; alto: number; correcciones: Correccion[] }
+interface Punto2 { x: number; y: number }                 // metros, plano del piso
+interface Correccion { lado: number; largoMedido: number; largoCorregido: number }  // R3.2
+interface Ubicacion { x: number; y: number; rotacion: number }                       // R2.2, radianes
+interface Ambiente { id: string; nombre: string; esquinas: Punto2[]; alto: number; correcciones: Correccion[]; ubicacion: Ubicacion }
 interface Proyecto { id: string; nombre: string; version: 1; ambientes: Ambiente[] }
 ```
+Cambios en T0.2 respecto de v0.3: se definió `Correccion` (no estaba), se agregó `ubicacion` al Ambiente para el plano general (R2.2) y `onRetícula` pasó a `onReticula` (sin tilde en nombres de código).
 
 ## Flujo de medición
 1. Detectar piso (hit-test) → el usuario marca esquinas en orden → cerrar polígono.
