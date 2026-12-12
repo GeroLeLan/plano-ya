@@ -7,9 +7,14 @@ const RADIO_INTERNO = 0.07; // metros
 const RADIO_EXTERNO = 0.09;
 const SEGMENTOS = 48;
 
-const COLORES: Record<CalidadSeguimiento, [number, number, number, number]> = {
+export type ColorAnillo = CalidadSeguimiento | 'marca' | 'dudosa';
+
+const COLORES: Record<ColorAnillo, [number, number, number, number]> = {
   buena: [0.2, 0.85, 0.4, 0.9],
   mala: [1, 0.6, 0.1, 0.9],
+  // Marcas ancladas (T1.7): celeste, para no confundirlas con la retícula.
+  marca: [0.3, 0.75, 1, 0.95],
+  dudosa: [1, 0.25, 0.25, 0.95],
 };
 
 const VERTICES = `
@@ -96,7 +101,7 @@ export class Reticula {
     proyeccion: Float32Array,
     vista: Float32Array,
     modelo: Float32Array,
-    calidad: CalidadSeguimiento,
+    color: ColorAnillo,
   ): void {
     const gl = this.gl;
     gl.useProgram(this.programa);
@@ -106,7 +111,7 @@ export class Reticula {
     gl.uniformMatrix4fv(this.uProyeccion, false, proyeccion);
     gl.uniformMatrix4fv(this.uVista, false, vista);
     gl.uniformMatrix4fv(this.uModelo, false, modelo);
-    gl.uniform4fv(this.uColor, COLORES[calidad]);
+    gl.uniform4fv(this.uColor, COLORES[color]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.cantidad);
   }
 

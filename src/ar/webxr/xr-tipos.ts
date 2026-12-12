@@ -37,6 +37,26 @@ export interface XrPoseVisor extends XrPose {
 // Marca opaca: el navegador nos da estos objetos y se los devolvemos tal cual.
 export type XrEspacio = object;
 
+/**
+ * Espacio de referencia ('local' o 'local-floor'). Emite 'reset' cuando el sistema
+ * perdió la referencia y reacomodó el origen (T1.7, R1.6).
+ */
+export interface XrEspacioReferencia {
+  addEventListener?(tipo: 'reset', cb: () => void): void;
+}
+
+/** Ancla del módulo "anchors": ARCore la mueve cuando corrige su mapa (T1.7, R1.6). */
+export interface XrAncla {
+  readonly anchorSpace: XrEspacio;
+  delete(): void;
+}
+
+/** Pose rígida para crear un ancla (XRRigidTransform). */
+export type XrConstructorTransformacion = new (
+  posicion: { x: number; y: number; z: number },
+  orientacion: { x: number; y: number; z: number; w: number },
+) => object;
+
 export interface XrResultadoHitTest {
   getPose(base: XrEspacio): XrPose | undefined | null;
 }
@@ -48,6 +68,12 @@ export interface XrFuenteHitTest {
 export interface XrCuadro {
   getViewerPose(espacio: XrEspacio): XrPoseVisor | undefined | null;
   getHitTestResults(fuente: XrFuenteHitTest): readonly XrResultadoHitTest[];
+  /** Pose de un espacio (p. ej. el de un ancla) relativa a otro. */
+  getPose?(espacio: XrEspacio, base: XrEspacio): XrPose | undefined | null;
+  /** Solo si se pidió 'anchors' y el equipo lo soporta. */
+  createAnchor?(pose: object, espacio: XrEspacio): Promise<XrAncla>;
+  /** Anclas que el sistema sigue ahora; si una no está, se perdió para siempre. */
+  readonly trackedAnchors?: { has(ancla: XrAncla): boolean };
 }
 
 export interface XrViewport {
