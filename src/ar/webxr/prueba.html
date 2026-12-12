@@ -12,6 +12,8 @@
       #panel { background: rgba(0, 0, 0, 0.6); padding: 0.6rem; border-radius: 0.5rem; margin: 0.5rem; }
       #enVivo { font-size: 2.2rem; font-weight: bold; text-align: center; text-shadow: 0 0 6px #000; margin-top: 30vh; }
       #consejo { color: #ffa24d; min-height: 1.2em; }
+      #aviso { color: #ff6b6b; font-weight: bold; }
+      #modo { font-size: 0.95rem; padding: 0.4rem 0.7rem; }
       #botones { position: fixed; bottom: 1.5rem; left: 0; right: 0; text-align: center; }
       #marcar { font-size: 1.3rem; padding: 1rem 1.6rem; }
       #resumen { font-weight: bold; color: #6fe08f; }
@@ -25,8 +27,11 @@
     <pre id="resultado"></pre>
     <div id="overlay">
       <div id="panel">
-        <div>Calidad: <b id="calidad">–</b> · Piso: <span id="piso">–</span></div>
+        <div>Calidad: <b id="calidad">–</b> · Piso: <span id="piso">–</span> · Apuntando: <span id="superficie">–</span></div>
+        <div><button id="modo">Medir en: automático</button> <span id="plano"></span></div>
         <div id="consejo"></div>
+        <div id="aviso"></div>
+        <div id="anclas"></div>
         <div id="tramos">Tocá Marcar en la primera esquina.</div>
         <div id="resumen"></div>
       </div>

@@ -4,15 +4,19 @@
 // Las piezas que dependen del navegador (navigator.xr, WebGL, XRWebGLLayer) se
 // inyectan con valores por defecto reales, así los tests corren en Node con fakes.
 import type { ArSession, CalidadSeguimiento, Punto3 } from '../ArSession';
+import { RegistroAnclas, type PuntoAnclado } from './anclas';
 import { ProcesadorCuadros, type ResultadoCuadro } from './procesador';
 import { Lineas, segmentosDe, verticesSegmentos } from './lineas';
 import { Reticula } from './reticula';
 import { diagnosticarSoporte, entornoDelNavegador, type EntornoSoporte } from './soporte';
+import type { Superficie } from './superficie';
 import type {
   XrCapaWebGL,
   XrConstructorCapaWebGL,
+  XrConstructorTransformacion,
   XrCuadro,
   XrEspacio,
+  XrEspacioReferencia,
   XrFuenteHitTest,
   XrSesion,
 } from './xr-tipos';
@@ -28,6 +32,8 @@ export interface Escena {
   lineasFijas: Float32Array;
   lineaEnVivo: Float32Array;
   calidad: CalidadSeguimiento;
+  /** Anillos en cada marca anclada (T1.7): matriz y si quedó dudosa tras un reinicio. */
+  marcas: ReadonlyArray<{ matriz: Float32Array; dudosa: boolean }>;
 }
 
 /** Dibuja la escena en una vista. En producción es WebGL (retícula + líneas). */
@@ -42,6 +48,7 @@ function dibujantePorDefecto(gl: GL): Dibujante {
   return {
     dibujar(proyeccion, vista, e) {
       lineas.dibujar(proyeccion, vista, e.lineasFijas, e.lineaEnVivo, e.calidad);
+      for (const m of e.marcas) reticula.dibujar(proyeccion, vista, m.matriz, m.dudosa ? 'dudosa' : 'marca');
       if (e.reticula) reticula.dibujar(proyeccion, vista, e.reticula, e.calidad);
     },
     liberar() {
@@ -58,11 +65,14 @@ export interface OpcionesWebXr {
   /** Constructor de XRWebGLLayer. */
   CapaWebGL?: XrConstructorCapaWebGL;
   crearDibujante?: (gl: GL) => Dibujante;
+  /** Constructor de XRRigidTransform para pedir anclas; null las desactiva. */
+  Transformacion?: XrConstructorTransformacion | null;
 }
 
 export const MODO = 'immersive-ar';
 export const FUNCIONES_REQUERIDAS = ['hit-test'];
-export const FUNCIONES_OPCIONALES = ['dom-overlay', 'local-floor'];
+// 'anchors' (T1.7, R1.6): si el equipo no lo tiene, las marcas quedan fijas como antes.
+export const FUNCIONES_OPCIONALES = ['dom-overlay', 'local-floor', 'anchors'];
 
 function crearGLPorDefecto(): GL {
   const canvas = document.createElement('canvas');
@@ -79,12 +89,26 @@ function capaPorDefecto(): XrConstructorCapaWebGL {
   return C;
 }
 
+function transformacionPorDefecto(): XrConstructorTransformacion | null {
+  return (globalThis as { XRRigidTransform?: XrConstructorTransformacion }).XRRigidTransform ?? null;
+}
+
+/** Lo que se sabe del punto apuntado en el último cuadro (extra de WebXR). */
+interface Apuntado {
+  punto: Punto3;
+  superficie: Superficie;
+  orientacion: ResultadoCuadro['orientacion'];
+}
+
 interface Activa {
   sesion: XrSesion;
   gl: GL;
   capa: XrCapaWebGL;
+  espacio: XrEspacio;
   fuente: XrFuenteHitTest;
+  fuentePuntos: XrFuenteHitTest | null;
   procesador: ProcesadorCuadros;
+  anclas: RegistroAnclas;
   dibujante: Dibujante;
   idCuadro: number;
 }
@@ -94,8 +118,11 @@ export class WebXrArSession implements ArSession {
   private readonly crearGL: () => GL;
   private readonly CapaWebGL: () => XrConstructorCapaWebGL;
   private readonly crearDibujante: (gl: GL) => Dibujante;
+  private readonly Transformacion: () => XrConstructorTransformacion | null;
 
   private readonly callbacks: CallbackReticula[] = [];
+  private readonly alReiniciar: Array<() => void> = [];
+  private apuntado: Apuntado | null = null;
   private activa: Activa | null = null;
   /** true desde que arranca iniciar(): un doble toque no abre dos sesiones. */
   private ocupada = false;
@@ -109,6 +136,8 @@ export class WebXrArSession implements ArSession {
     this.crearGL = opciones.crearGL ?? crearGLPorDefecto;
     this.CapaWebGL = opciones.CapaWebGL ? () => opciones.CapaWebGL! : capaPorDefecto;
     this.crearDibujante = opciones.crearDibujante ?? dibujantePorDefecto;
+    this.Transformacion =
+      opciones.Transformacion !== undefined ? () => opciones.Transformacion! : transformacionPorDefecto;
   }
 
   async soportado(): Promise<boolean> {
@@ -147,20 +176,30 @@ export class WebXrArSession implements ArSession {
       const visor = await sesion.requestReferenceSpace('viewer');
       // Solo planos detectados: los "puntos sueltos" de ARCore tiemblan más.
       const fuente = await sesion.requestHitTestSource({ space: visor, entityTypes: ['plane'] });
+      // Respaldo para objetos o techos sin plano detectado (T1.7, R1.5). Si no hay, seguimos sin él.
+      const fuentePuntos = await sesion
+        .requestHitTestSource({ space: visor, entityTypes: ['point'] })
+        .catch(() => null);
       dibujante = this.crearDibujante(gl);
 
       this.ultimo = null;
       this.piso = null;
+      this.apuntado = null;
       const activa: Activa = {
         sesion,
         gl,
         capa,
+        espacio,
         fuente,
-        procesador: new ProcesadorCuadros(espacio, fuente),
+        fuentePuntos,
+        procesador: new ProcesadorCuadros(espacio, fuente, fuentePuntos),
+        anclas: new RegistroAnclas(this.Transformacion()),
         dibujante,
         idCuadro: 0,
       };
       this.activa = activa;
+      // Si el sistema pierde la referencia y reacomoda el origen (R1.6).
+      (espacio as XrEspacioReferencia).addEventListener?.('reset', () => this.reinicio(activa));
       // Si el usuario sale con "atrás" el navegador termina la sesión por su cuenta.
       sesion.addEventListener('end', () => this.limpiar(activa));
       activa.idCuadro = sesion.requestAnimationFrame((t, c) => this.cuadro(activa, t, c));
@@ -183,6 +222,30 @@ export class WebXrArSession implements ArSession {
 
   alturaPiso(): number | null {
     return this.piso;
+  }
+
+  // --- Anclas y superficie (T1.7, extras de WebXR fuera del contrato ArSession) ---
+
+  /**
+   * Como marcarPunto, pero la marca queda anclada (R1.6): su posición se corrige
+   * sola cuando ARCore ajusta el mapa. Devuelve null si no hay punto apuntado.
+   * Hay que llamar a `liberar()` al deshacerla.
+   */
+  marcarAnclado(): PuntoAnclado | null {
+    const a = this.activa;
+    const ap = this.apuntado;
+    if (!a || !ap) return null;
+    return a.anclas.pedir(ap.punto, ap.orientacion);
+  }
+
+  /** Superficie del punto apuntado ahora (R1.5), o null si no hay. */
+  superficieActual(): Superficie | null {
+    return this.apuntado?.superficie ?? null;
+  }
+
+  /** Se llama si el sistema reinicia la referencia (perdió el seguimiento y reacomodó el origen). */
+  onReinicio(cb: () => void): void {
+    this.alReiniciar.push(cb);
   }
 
   // --- Feedback visual (extra de WebXR, fuera del contrato ArSession) ---
@@ -211,7 +274,10 @@ export class WebXrArSession implements ArSession {
 
     const r = activa.procesador.procesar(tiempo, cuadro);
     this.ultimo = r.punto;
+    this.apuntado =
+      r.punto && r.superficie ? { punto: r.punto, superficie: r.superficie, orientacion: r.orientacion } : null;
     this.piso = activa.procesador.alturaPiso();
+    activa.anclas.procesar(cuadro, activa.espacio);
     this.dibujar(activa, r);
 
     for (const cb of this.callbacks) {
@@ -236,6 +302,7 @@ export class WebXrArSession implements ArSession {
       lineaEnVivo:
         this.inicioEnVivo && r.punto ? verticesSegmentos([[this.inicioEnVivo, r.punto]]) : new Float32Array(0),
       calidad: r.calidad,
+      marcas: activa.anclas.activas().map((m) => ({ matriz: m.matriz(), dudosa: m.dudosa() })),
     };
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -253,12 +320,31 @@ export class WebXrArSession implements ArSession {
     this.ocupada = false;
     activa.sesion.cancelAnimationFrame(activa.idCuadro);
     activa.fuente.cancel();
+    activa.fuentePuntos?.cancel();
+    activa.anclas.liberarTodas();
     activa.dibujante.liberar();
     this.ultimo = null;
+    this.apuntado = null;
     this.piso = null;
     this.callbacks.length = 0;
+    this.alReiniciar.length = 0;
     this.lineasFijas = new Float32Array(0);
     this.inicioEnVivo = null;
+  }
+
+  /** Se llama desde el evento 'reset' del espacio. */
+  private reinicio(activa: Activa): void {
+    if (this.activa !== activa) return;
+    activa.procesador.reiniciar();
+    activa.anclas.avisarReinicio();
+    this.piso = null;
+    for (const cb of this.alReiniciar) {
+      try {
+        cb();
+      } catch (e) {
+        console.error(e);
+      }
+    }
   }
 }
 
