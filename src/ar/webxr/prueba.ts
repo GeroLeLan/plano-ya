@@ -29,6 +29,7 @@ let enEsquina = false;
 function mostrarEtiqueta() {
   const e = $('etiqueta');
   const est = ar.estadoReticula();
+  if (est) $('paredes').textContent = String(est.paredes);
   if (!est || !est.centro) {
     e.style.display = 'none';
     enEsquina = false;
@@ -36,7 +37,6 @@ function mostrarEtiqueta() {
   }
   if (est.esquina && !enEsquina) vibrar(40);
   enEsquina = est.esquina;
-  $('paredes').textContent = String(est.paredes);
   const ancho = window.innerWidth;
   e.textContent =
     `⌀ ${Math.round(est.diametro * 100)} cm · a ${coma(est.distancia, 1)} m` + (est.esquina ? ' · esquina' : '');
