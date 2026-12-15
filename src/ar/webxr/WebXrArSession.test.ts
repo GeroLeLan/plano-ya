@@ -327,3 +327,68 @@ describe('WebXrArSession: anclas y superficie (T1.7, R1.5, R1.6)', () => {
     expect(escenas.at(-1)!.marcas[0].dudosa).toBe(true);
   });
 });
+
+describe('WebXrArSession: retícula de referencia e imán de esquinas (T1.11, R1.7, R1.8)', () => {
+  /** Normal de la pared hacia +x (pared x = cte): rotación de -90° alrededor de Z. */
+  const haciaX = { x: 0, y: 0, z: -Math.SQRT1_2, w: Math.SQRT1_2 };
+  /** Normal hacia +z (pared z = cte). */
+  const haciaZ = rotX(Math.PI / 2);
+
+  /** Pasa la retícula por dos paredes que forman un rincón en (0, -2). */
+  function verRincon(sesion: SesionFalsa, t0 = 0) {
+    let t = t0;
+    for (let s = 0.3; s <= 1; s += 0.1) sesion.entregar(t++, cuadro(poseVisor(), pose({ x: 0, y: 1, z: -2 + s }, haciaX)));
+    for (let s = 0.3; s <= 1; s += 0.1) sesion.entregar(t++, cuadro(poseVisor(), pose({ x: s, y: 1, z: -2 }, haciaZ)));
+    return t;
+  }
+
+  it('apuntando al piso cerca del rincón, marca la esquina y la retícula se pinta como pegada', async () => {
+    const { ar, sesion, escenas, overlay } = armar();
+    await ar.iniciar(overlay);
+    let t = verRincon(sesion);
+    for (let i = 0; i < 3; i++) sesion.entregar(t++ * 100, cuadro(poseVisor(), pose({ x: 0.06, y: 0, z: -1.95 })));
+    const p = ar.marcarPunto()!;
+    expect(p.x).toBeCloseTo(0, 6);
+    expect(p.z).toBeCloseTo(-2, 6);
+    expect(escenas.at(-1)!.esquina).toBe(true);
+    // El anillo se dibuja donde se marca, no en el impacto crudo.
+    const m = escenas.at(-1)!.reticula!;
+    expect([m[12], m[13], m[14]].map((v) => +v.toFixed(5))).toEqual([0, 0, -2]);
+    expect(ar.estadoReticula()).toMatchObject({ esquina: true, diametro: expect.closeTo(0.18, 9), paredes: 2 });
+    // marcarAnclado usa el mismo punto.
+    expect(ar.marcarAnclado()!.posicion().z).toBeCloseTo(-2, 6);
+  });
+
+  it('con el imán apagado el punto no cambia', async () => {
+    const { ar, sesion, escenas, overlay } = armar();
+    ar.imanEsquinas(false);
+    await ar.iniciar(overlay);
+    let t = verRincon(sesion);
+    sesion.entregar(t++ * 100, cuadro(poseVisor(), pose({ x: 0.06, y: 0, z: -1.95 })));
+    expect(ar.marcarPunto()!.x).toBeCloseTo(0.06, 6);
+    expect(escenas.at(-1)!.esquina).toBe(false);
+    expect(ar.imanEsquinasActivo()).toBe(false);
+  });
+
+  it('un reinicio de referencia olvida las paredes', async () => {
+    const { ar, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    let t = verRincon(sesion);
+    sesion.reiniciarReferencia();
+    sesion.entregar(t++ * 100, cuadro(poseVisor(), pose({ x: 0.06, y: 0, z: -1.95 })));
+    expect(ar.marcarPunto()!.x).toBeCloseTo(0.06, 6);
+    expect(ar.estadoReticula()!.paredes).toBe(0);
+  });
+
+  it('la etiqueta trae la distancia al punto y su lugar en pantalla', async () => {
+    const { ar, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    expect(ar.estadoReticula()).toBeNull();
+    sesion.entregar(0, cuadro(poseVisor({ x: 0, y: 1.5, z: 0 }), pose({ x: 0, y: 0, z: -2 })));
+    const e = ar.estadoReticula()!;
+    expect(e.distancia).toBeCloseTo(2.5, 9);
+    expect(e.esquina).toBe(false);
+    await ar.terminar();
+    expect(ar.estadoReticula()).toBeNull();
+  });
+});

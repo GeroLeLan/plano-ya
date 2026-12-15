@@ -7,7 +7,8 @@ import type { ArSession, CalidadSeguimiento, Punto3 } from '../ArSession';
 import { RegistroAnclas, type PuntoAnclado } from './anclas';
 import { ProcesadorCuadros, type ResultadoCuadro } from './procesador';
 import { Lineas, segmentosDe, verticesSegmentos } from './lineas';
-import { Reticula } from './reticula';
+import { anilloEnPantalla, type EstadoReticula } from './pantalla';
+import { DIAMETRO_ANILLO, RADIO_EXTERNO, Reticula } from './reticula';
 import { diagnosticarSoporte, entornoDelNavegador, type EntornoSoporte } from './soporte';
 import type { Superficie } from './superficie';
 import type {
@@ -26,8 +27,10 @@ type CallbackReticula = (punto: Punto3 | null, calidad: CalidadSeguimiento) => v
 
 /** Lo que hay que dibujar en un cuadro. */
 export interface Escena {
-  /** Matriz de la superficie apuntada para la retícula, o null si no hay. */
+  /** Matriz de la retícula (en el punto que se marca), o null si no hay. */
   reticula: Float32Array | null;
+  /** true si la retícula está pegada a una esquina (T1.11, R1.8): se pinta violeta. */
+  esquina: boolean;
   /** Triángulos de las líneas fijas y de la línea en vivo (ver lineas.ts). */
   lineasFijas: Float32Array;
   lineaEnVivo: Float32Array;
@@ -49,7 +52,7 @@ function dibujantePorDefecto(gl: GL): Dibujante {
     dibujar(proyeccion, vista, e) {
       lineas.dibujar(proyeccion, vista, e.lineasFijas, e.lineaEnVivo, e.calidad);
       for (const m of e.marcas) reticula.dibujar(proyeccion, vista, m.matriz, m.dudosa ? 'dudosa' : 'marca');
-      if (e.reticula) reticula.dibujar(proyeccion, vista, e.reticula, e.calidad);
+      if (e.reticula) reticula.dibujar(proyeccion, vista, e.reticula, e.esquina ? 'esquina' : e.calidad);
     },
     liberar() {
       lineas.liberar();
@@ -130,6 +133,9 @@ export class WebXrArSession implements ArSession {
   private piso: number | null = null;
   private lineasFijas: Float32Array = new Float32Array(0);
   private inicioEnVivo: Punto3 | null = null;
+  private estado: EstadoReticula | null = null;
+  /** Se recuerda entre sesiones: lo elige el usuario (T1.11, R1.8). */
+  private imanActivo = true;
 
   constructor(opciones: OpcionesWebXr = {}) {
     this.entorno = opciones.entorno ?? entornoDelNavegador();
@@ -197,6 +203,7 @@ export class WebXrArSession implements ArSession {
         dibujante,
         idCuadro: 0,
       };
+      activa.procesador.iman.activo = this.imanActivo;
       this.activa = activa;
       // Si el sistema pierde la referencia y reacomoda el origen (R1.6).
       (espacio as XrEspacioReferencia).addEventListener?.('reset', () => this.reinicio(activa));
@@ -248,6 +255,27 @@ export class WebXrArSession implements ArSession {
     this.alReiniciar.push(cb);
   }
 
+  // --- Retícula de referencia e imán de esquinas (T1.11, extras fuera del contrato) ---
+
+  /** Prende o apaga el imán de esquinas (R1.8). Viene prendido. */
+  imanEsquinas(si: boolean): void {
+    this.imanActivo = si;
+    if (this.activa) this.activa.procesador.iman.activo = si;
+  }
+
+  /** Si el imán de esquinas está prendido. */
+  imanEsquinasActivo(): boolean {
+    return this.imanActivo;
+  }
+
+  /**
+   * Lo que hace falta para la etiqueta `⌀ 18 cm · a 1,4 m` al lado del anillo (R1.7),
+   * del último cuadro. null si no hay punto apuntado.
+   */
+  estadoReticula(): EstadoReticula | null {
+    return this.estado ? { ...this.estado } : null;
+  }
+
   // --- Feedback visual (extra de WebXR, fuera del contrato ArSession) ---
 
   /** Dibuja líneas fijas en el espacio AR: cada elemento es una polilínea (p. ej. tramos ya medidos). */
@@ -277,6 +305,7 @@ export class WebXrArSession implements ArSession {
     this.apuntado =
       r.punto && r.superficie ? { punto: r.punto, superficie: r.superficie, orientacion: r.orientacion } : null;
     this.piso = activa.procesador.alturaPiso();
+    this.estado = estadoDe(r, activa.procesador.iman.memoria.paredes().length);
     activa.anclas.procesar(cuadro, activa.espacio);
     this.dibujar(activa, r);
 
@@ -298,6 +327,7 @@ export class WebXrArSession implements ArSession {
     if (!r.poseVisor) return;
     const escena: Escena = {
       reticula: r.matrizImpacto,
+      esquina: r.esquina,
       lineasFijas: this.lineasFijas,
       lineaEnVivo:
         this.inicioEnVivo && r.punto ? verticesSegmentos([[this.inicioEnVivo, r.punto]]) : new Float32Array(0),
@@ -326,6 +356,7 @@ export class WebXrArSession implements ArSession {
     this.ultimo = null;
     this.apuntado = null;
     this.piso = null;
+    this.estado = null;
     this.callbacks.length = 0;
     this.alReiniciar.length = 0;
     this.lineasFijas = new Float32Array(0);
@@ -346,6 +377,25 @@ export class WebXrArSession implements ArSession {
       }
     }
   }
+}
+
+/** Estado de la etiqueta de la retícula a partir de un cuadro (R1.7). Usa la primera vista. */
+export function estadoDe(r: ResultadoCuadro, paredes = 0): EstadoReticula | null {
+  if (!r.punto || !r.poseVisor) return null;
+  const c = r.poseVisor.transform.position;
+  const distancia = Math.hypot(r.punto.x - c.x, r.punto.y - c.y, r.punto.z - c.z);
+  const vista = r.poseVisor.views[0];
+  const enPantalla = vista
+    ? anilloEnPantalla(vista.projectionMatrix, vista.transform.inverse.matrix, vista.transform.matrix, r.punto, RADIO_EXTERNO)
+    : null;
+  return {
+    centro: enPantalla?.centro ?? null,
+    radio: enPantalla?.radio ?? 0,
+    diametro: DIAMETRO_ANILLO,
+    distancia,
+    esquina: r.esquina,
+    paredes,
+  };
 }
 
 /** 'local-floor' da Y = 0 cerca del piso; si el equipo no lo tiene, 'local' alcanza. */
