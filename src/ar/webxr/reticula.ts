@@ -1,13 +1,18 @@
-// Retícula: un anillo apoyado sobre la superficie apuntada (R1.2).
+// Retícula: un anillo apoyado sobre la superficie apuntada (R1.2), con un punto
+// en el centro que es exactamente lo que se marca (T1.11, R1.7).
 // WebGL directo en vez de three.js: es un solo objeto y así no sumamos
 // una dependencia grande (decidido por Rori en el hilo de T1.4).
 import type { CalidadSeguimiento } from '../ArSession';
 
 const RADIO_INTERNO = 0.07; // metros
-const RADIO_EXTERNO = 0.09;
+export const RADIO_EXTERNO = 0.09;
+/** Diámetro real del anillo: es lo que dice la etiqueta (R1.7). */
+export const DIAMETRO_ANILLO = RADIO_EXTERNO * 2;
+/** Punto central: 1 cm de diámetro. */
+export const RADIO_PUNTO = 0.005;
 const SEGMENTOS = 48;
 
-export type ColorAnillo = CalidadSeguimiento | 'marca' | 'dudosa';
+export type ColorAnillo = CalidadSeguimiento | 'marca' | 'dudosa' | 'esquina';
 
 const COLORES: Record<ColorAnillo, [number, number, number, number]> = {
   buena: [0.2, 0.85, 0.4, 0.9],
@@ -15,6 +20,8 @@ const COLORES: Record<ColorAnillo, [number, number, number, number]> = {
   // Marcas ancladas (T1.7): celeste, para no confundirlas con la retícula.
   marca: [0.3, 0.75, 1, 0.95],
   dudosa: [1, 0.25, 0.25, 0.95],
+  // Pegada a una esquina (T1.11, R1.8): violeta.
+  esquina: [0.7, 0.4, 1, 0.95],
 };
 
 const VERTICES = `
@@ -48,6 +55,16 @@ export function verticesAnillo(
   return v;
 }
 
+/** Disco del punto central como triangle fan: centro y después el borde. */
+export function verticesDisco(radio = RADIO_PUNTO, segmentos = 16): Float32Array {
+  const v = new Float32Array((segmentos + 2) * 2);
+  for (let i = 0; i <= segmentos; i++) {
+    const a = (i / segmentos) * Math.PI * 2;
+    v.set([Math.cos(a) * radio, Math.sin(a) * radio], (i + 1) * 2);
+  }
+  return v;
+}
+
 type GL = WebGLRenderingContext | WebGL2RenderingContext;
 
 function compilar(gl: GL, tipo: number, fuente: string): WebGLShader {
@@ -65,6 +82,8 @@ export class Reticula {
   private readonly programa: WebGLProgram;
   private readonly buffer: WebGLBuffer;
   private readonly cantidad: number;
+  private readonly bufferPunto: WebGLBuffer;
+  private readonly cantidadPunto: number;
   private readonly aPos: number;
   private readonly uProyeccion: WebGLUniformLocation | null;
   private readonly uVista: WebGLUniformLocation | null;
@@ -90,6 +109,14 @@ export class Reticula {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
 
+    const disco = verticesDisco();
+    this.cantidadPunto = disco.length / 2;
+    const bufferPunto = gl.createBuffer();
+    if (!bufferPunto) throw new Error('No se pudo crear el buffer del punto central');
+    this.bufferPunto = bufferPunto;
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufferPunto);
+    gl.bufferData(gl.ARRAY_BUFFER, disco, gl.STATIC_DRAW);
+
     this.aPos = gl.getAttribLocation(programa, 'aPos');
     this.uProyeccion = gl.getUniformLocation(programa, 'uProyeccion');
     this.uVista = gl.getUniformLocation(programa, 'uVista');
@@ -113,10 +140,14 @@ export class Reticula {
     gl.uniformMatrix4fv(this.uModelo, false, modelo);
     gl.uniform4fv(this.uColor, COLORES[color]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.cantidad);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bufferPunto);
+    gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLE_FAN, 0, this.cantidadPunto);
   }
 
   liberar(): void {
     this.gl.deleteBuffer(this.buffer);
+    this.gl.deleteBuffer(this.bufferPunto);
     this.gl.deleteProgram(this.programa);
   }
 }

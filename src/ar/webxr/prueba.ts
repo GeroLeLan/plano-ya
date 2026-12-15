@@ -4,6 +4,8 @@
 // primera esquina o con "Cerrar", y "Deshacer" quita la última.
 // T1.7: cada esquina queda anclada (R1.6) y se mide en el plano de la primera
 // marca: piso, techo, pared o 3D (R1.5).
+// T1.11: al lado del anillo se ve cuánto mide de verdad (R1.7) y la retícula se
+// pega sola a los rincones entre dos paredes ya vistas (R1.8).
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
 import type { PuntoAnclado } from './anclas';
 import { CintaEncadenada, RADIO_CIERRE } from './cinta';
@@ -13,12 +15,36 @@ import { diagnosticarSoporte, entornoDelNavegador, mensajeSinSoporte } from './s
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const cm = (m: number) => `${(m * 100).toFixed(1)} cm`;
+const coma = (n: number, decimales: number) => n.toFixed(decimales).replace('.', ',');
 const vibrar = (patron: number | number[]) => navigator.vibrate?.(patron);
 
 const ar = new WebXrArSession();
 const cinta = new CintaEncadenada();
 /** Un ancla por esquina de la cinta, en el mismo orden. */
 let anclas: PuntoAnclado[] = [];
+/** Para vibrar una sola vez al pegarse a una esquina. */
+let enEsquina = false;
+
+/** Etiqueta `⌀ 18 cm · a 1,4 m` al lado del anillo (R1.7). */
+function mostrarEtiqueta() {
+  const e = $('etiqueta');
+  const est = ar.estadoReticula();
+  if (est) $('paredes').textContent = String(est.paredes);
+  if (!est || !est.centro) {
+    e.style.display = 'none';
+    enEsquina = false;
+    return;
+  }
+  if (est.esquina && !enEsquina) vibrar(40);
+  enEsquina = est.esquina;
+  const ancho = window.innerWidth;
+  e.textContent =
+    `⌀ ${Math.round(est.diametro * 100)} cm · a ${coma(est.distancia, 1)} m` + (est.esquina ? ' · esquina' : '');
+  e.className = est.esquina ? 'esquina' : '';
+  e.style.left = `${(est.centro.x + est.radio) * ancho + 8}px`;
+  e.style.top = `${est.centro.y * window.innerHeight}px`;
+  e.style.display = 'block';
+}
 
 const MODOS: ModoMedicion[] = ['auto', 'horizontal', '3d'];
 const NOMBRE_MODO: Record<ModoMedicion, string> = {
@@ -78,6 +104,7 @@ function actualizar() {
   const plano = cinta.plano;
   $('plano').textContent = plano ? `Midiendo ${NOMBRE_PLANO[plano.tipo]}` : '';
   $('modo').textContent = `Medir en: ${NOMBRE_MODO[cinta.modoMedicion]}`;
+  $('iman').textContent = `Imán de esquinas: ${ar.imanEsquinasActivo() ? 'sí' : 'no'}`;
   $('anclas').textContent = textoAnclas();
   $<HTMLButtonElement>('cerrar').disabled = cinta.estaCerrado || cinta.puntos.length < 3;
   $<HTMLButtonElement>('deshacer').disabled = cinta.puntos.length === 0;
@@ -88,6 +115,7 @@ function mostrarReticula(p: Punto3 | null, calidad: CalidadSeguimiento) {
   // Las anclas se mueven cuando ARCore corrige el mapa: la cinta las sigue (R1.6).
   if (cinta.reubicar(anclas.map((a) => a.posicion()))) actualizar();
   else $('anclas').textContent = textoAnclas();
+  mostrarEtiqueta();
   const sup = ar.superficieActual();
   $('superficie').textContent = sup ? NOMBRE_SUPERFICIE[sup] : '–';
   const c = $('calidad');
@@ -152,6 +180,11 @@ $('marcar').addEventListener('click', () => {
 
 $('modo').addEventListener('click', () => {
   cinta.cambiarModo(MODOS[(MODOS.indexOf(cinta.modoMedicion) + 1) % MODOS.length]);
+  actualizar();
+});
+
+$('iman').addEventListener('click', () => {
+  ar.imanEsquinas(!ar.imanEsquinasActivo());
   actualizar();
 });
 

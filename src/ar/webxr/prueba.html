@@ -16,6 +16,10 @@
       #modo { font-size: 0.95rem; padding: 0.4rem 0.7rem; }
       #botones { position: fixed; bottom: 1.5rem; left: 0; right: 0; text-align: center; }
       #marcar { font-size: 1.3rem; padding: 1rem 1.6rem; }
+      #etiqueta { position: fixed; display: none; font-size: 0.95rem; font-weight: bold; color: #fff;
+        background: rgba(0, 0, 0, 0.55); padding: 0.15rem 0.4rem; border-radius: 0.3rem; white-space: nowrap;
+        transform: translateY(-50%); pointer-events: none; }
+      #etiqueta.esquina { background: rgba(140, 70, 220, 0.85); }
       #resumen { font-weight: bold; color: #6fe08f; }
       .mala { color: #ffa24d; } .buena { color: #6fe08f; }
     </style>
@@ -27,14 +31,15 @@
     <pre id="resultado"></pre>
     <div id="overlay">
       <div id="panel">
-        <div>Calidad: <b id="calidad">–</b> · Piso: <span id="piso">–</span> · Apuntando: <span id="superficie">–</span></div>
-        <div><button id="modo">Medir en: automático</button> <span id="plano"></span></div>
+        <div>Calidad: <b id="calidad">–</b> · Piso: <span id="piso">–</span> · Apuntando: <span id="superficie">–</span> · Paredes vistas: <span id="paredes">0</span></div>
+        <div><button id="modo">Medir en: automático</button> <button id="iman">Imán de esquinas: sí</button> <span id="plano"></span></div>
         <div id="consejo"></div>
         <div id="aviso"></div>
         <div id="anclas"></div>
         <div id="tramos">Tocá Marcar en la primera esquina.</div>
         <div id="resumen"></div>
       </div>
+      <div id="etiqueta"></div>
       <div id="enVivo"></div>
       <div id="botones">
         <button id="deshacer">Deshacer</button>
