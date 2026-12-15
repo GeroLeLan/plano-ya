@@ -1,4 +1,4 @@
-# Diseño (v0.4)
+# Diseño (v0.5)
 
 > Decisión D1 tomada (2026-12-11): **v1 = página web con WebXR para Chrome de Android.** iPhone con LiDAR queda como posible v2 (ver "Alternativas descartadas").
 
@@ -7,7 +7,7 @@ La parte difícil (la cámara y la realidad aumentada) se aísla detrás de una 
 
 ## Stack
 - TypeScript + Vite, sin framework pesado (o Preact si la UI crece).
-- three.js para la escena WebXR (`immersive-ar`, `hit-test`, `dom-overlay`; `depth-sensing` opcional).
+- WebGL directo para la escena WebXR (`immersive-ar`, `hit-test`, `dom-overlay`; `anchors` y `local-floor` opcionales). Sin three.js: decidido por Rori en T1.4, es poco lo que se dibuja (retícula, marcas y líneas).
 - PWA (service worker + IndexedDB) para funcionar offline y guardar proyectos.
 - Tests: Vitest (lógica), Playwright (UI en navegador de escritorio con un AR simulado).
 - Hosting: GitHub Pages (HTTPS gratis, requisito de WebXR).
@@ -52,9 +52,25 @@ Cambios en T0.2 respecto de v0.3: se definió `Correccion` (no estaba), se agreg
 3. Revisión: plano 2D, m², perímetro; corregir lados con cinta métrica.
 4. Departamento: cada ambiente se mide por separado; el usuario los ubica en el plano general arrastrando/rotando (unión automática queda para v2).
 
+## Precisión: anclas y plano de medición (R1.5, R1.6, NF1)
+Por qué se pierde la referencia: una marca guardada como número (x, y, z) queda fija en el sistema de coordenadas del celu, pero ARCore va corrigiendo su mapa mientras uno camina. Al volver al inicio, el mundo se reacomodó unos centímetros y el número ya no cae sobre la esquina real. Si el seguimiento se pierde, el origen puede incluso saltar.
+
+1. **Anclas (`XRAnchor`).** Cada marca pide un ancla en el cuadro siguiente al toque (`XRFrame.createAnchor` con la posición estabilizada y la orientación de la superficie). En cada cuadro se lee su pose (`getPose(ancla.anchorSpace, espacio)`) y la marca se mueve a esa posición: cuando ARCore corrige el mapa, mueve las anclas con él. Si el equipo no tiene `anchors` o el ancla falla, la marca queda fija (como antes) y se indica. Deshacer o terminar borra el ancla (`delete()`).
+2. **Reinicio de referencia.** Si el espacio de referencia emite `reset`, se olvida el piso estimado y el suavizado (sus números quedaron en el sistema viejo) y se avisa al usuario. Las marcas ancladas se reubican solas; las fijas quedan marcadas como dudosas.
+3. **Plano de medición.** El plano lo define la primera marca del tramo/contorno según la normal de su superficie:
+   - horizontal (piso, techo, mesa: normal a menos de 15° de la vertical, hacia arriba o abajo) → se mide en planta, proyectando a XZ (la convención de siempre);
+   - vertical (pared, a menos de 15° de la horizontal) → se proyecta sobre el plano de esa pared (ejes: horizontal a lo largo de la pared y vertical);
+   - inclinada o sin plano (impacto sobre puntos sueltos de un objeto) → distancia 3D.
+   El usuario puede forzar "Horizontal" (útil para el techo, que suele verse solo como puntos sueltos) o "3D". Perímetro y área se calculan en ese plano.
+4. **Superficies sin plano detectado.** Se usa un segundo hit-test con `entityTypes: ['point']` solo cuando el de planos no da nada. Es menos preciso: se avisa en pantalla.
+5. **Marcas visibles y error de cierre.** Cada marca anclada se dibuja como un anillo, así se ve si quedó en su lugar. Al cerrar por cercanía, la distancia (en el plano) entre el toque y la primera marca es el *error de cierre*: un termómetro de la deriva acumulada.
+
+Contrato: `ArSession.marcarPunto()` sigue devolviendo un `Punto3` suelto. Las anclas, la superficie del punto y el aviso de reinicio son extras de `WebXrArSession` (como `mostrarLineas`). Al integrar en T2.1 hay que decidir con Rori si suben al contrato (y a `FakeArSession`).
+
 ## Riesgos
 - Precisión del hit-test (aprox. 1–5 %) y deriva al alejarse: mitigar con lados cortos, ortogonalizar esquinas casi rectas, corrección manual.
-- Pisos sin textura o poca luz: aviso de calidad.
+- Pisos sin textura o poca luz: aviso de calidad. Techos lisos y blancos casi nunca se detectan como plano: medir el contorno en el piso (misma planta) o usar puntos sueltos con modo Horizontal.
+- Deriva del seguimiento al caminar: anclas por marca y error de cierre (ver arriba).
 - Compatibilidad: solo celulares Android con ARCore y Chrome. Mostrar mensaje claro en iPhone/escritorio.
 
 ## Alternativas descartadas para v1

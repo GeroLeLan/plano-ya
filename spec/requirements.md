@@ -1,6 +1,6 @@
 # Requisitos (borrador v0.2)
 
-> Estado: v0.3, alcance aprobado por Rori el 2026-12-11.
+> Estado: v0.4. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu.
 
 ## Visión
 Una app de celular que, usando la cámara, mide las dimensiones de una habitación y de un departamento completo, y entrega un plano con medidas y superficies.
@@ -23,6 +23,8 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 - R1.2 Mientras escanea, la app debe detectar el piso y permitir marcar las esquinas del ambiente, mostrando el contorno sobre la imagen.
 - R1.3 Cuando el usuario termina, la app debe mostrar el ambiente con largo, ancho, alto, perímetro y superficie (m²).
 - R1.4 Si la cobertura es insuficiente (poca luz, movimiento rápido, zonas sin ver), la app debe avisarlo y sugerir cómo corregir.
+- R1.5 El usuario debe poder medir sobre cualquier superficie, no solo el piso: techo, pared, mesa u otro objeto, aunque no sea una habitación. Cada tramo se mide sobre el plano de esa superficie; si no hay un plano claro (o el usuario lo elige), se mide la distancia 3D directa.
+- R1.6 Mientras se mide, las marcas no deben perder su lugar: si el seguimiento corrige su mapa, las marcas (en especial la primera) se reubican solas sobre el lugar real. Si el sistema pierde la referencia y la reinicia, la app debe avisarlo. Al cerrar un contorno, la app debe informar el error de cierre (distancia entre el último toque y la primera marca).
 
 **R2. Departamento completo (varios ambientes)**
 - R2.1 El usuario debe poder escanear ambientes uno por uno dentro de un mismo "proyecto/departamento".

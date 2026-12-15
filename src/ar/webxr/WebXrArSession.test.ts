@@ -3,9 +3,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
 import { FUNCIONES_REQUERIDAS, WebXrArSession, type Dibujante, type Escena } from './WebXrArSession';
-import { SesionFalsa, cuadro, pose, poseVisor, sistemaFalso } from './fakes-xr.test-utils';
+import {
+  MundoAnclas,
+  SesionFalsa,
+  TransformacionFalsa,
+  cuadro,
+  esperar,
+  pose,
+  poseVisor,
+  rotX,
+  sistemaFalso,
+} from './fakes-xr.test-utils';
 
-function armar(sesion = new SesionFalsa()) {
+function armar(sesion = new SesionFalsa(), Transformacion: typeof TransformacionFalsa | null = null) {
   const { xr, pedidos } = sistemaFalso(true, sesion);
   const dibujos: CalidadSeguimiento[] = [];
   const escenas: Escena[] = [];
@@ -41,6 +51,7 @@ function armar(sesion = new SesionFalsa()) {
     crearGL: () => gl,
     CapaWebGL: CapaFalsa,
     crearDibujante: () => dibujante,
+    Transformacion,
   });
   const overlay = {} as HTMLElement;
   return { ar, sesion, pedidos, dibujos, escenas, dibujante, overlay };
@@ -240,5 +251,79 @@ describe('WebXrArSession.terminar', () => {
     await sesion.end();
     expect(dibujante.liberar).toHaveBeenCalledOnce();
     await expect(ar.iniciar(overlay)).resolves.toBeUndefined(); // se puede volver a iniciar
+  });
+});
+
+describe('WebXrArSession: anclas y superficie (T1.7, R1.5, R1.6)', () => {
+  const visor = poseVisor({ x: 0, y: 1.5, z: 0 });
+
+  it("pide 'anchors' como opcional y un hit-test de puntos sueltos de respaldo", async () => {
+    const { ar, pedidos, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    expect(pedidos[0].opciones).toMatchObject({ optionalFeatures: expect.arrayContaining(['anchors']) });
+    expect(sesion.fuentesPedidas).toEqual([['plane'], ['point']]);
+    await ar.terminar();
+    expect(sesion.fuentesCanceladas).toBe(2);
+  });
+
+  it('sin hit-test de puntos sueltos igual arranca', async () => {
+    const sesion = new SesionFalsa();
+    sesion.sinPuntos = true;
+    const { ar, overlay } = armar(sesion);
+    await ar.iniciar(overlay);
+    expect(sesion.fuentesPedidas).toEqual([['plane']]);
+  });
+
+  it('si no hay plano usa el punto suelto, sin normal', async () => {
+    const { ar, sesion, overlay } = armar();
+    await ar.iniciar(overlay);
+    sesion.entregar(1, cuadro(visor, null, { puntos: pose({ x: 0.5, y: 0.8, z: -1 }) }));
+    expect(ar.marcarPunto()).toEqual({ x: 0.5, y: 0.8, z: -1 });
+    expect(ar.superficieActual()).toBe('punto');
+    sesion.entregar(2, cuadro(visor, pose({ x: 0, y: 0, z: -1 }), { puntos: pose({ x: 9, y: 9, z: 9 }) }));
+    expect(ar.superficieActual()).toBe('horizontal'); // el plano gana
+    sesion.entregar(3, cuadro(visor, pose({ x: 0, y: 1, z: -2 }, rotX(Math.PI / 2))));
+    expect(ar.superficieActual()).toBe('vertical');
+  });
+
+  it('la marca anclada sigue al ancla y se dibuja como anillo', async () => {
+    const mundo = new MundoAnclas();
+    const { ar, sesion, overlay, escenas } = armar(new SesionFalsa(), TransformacionFalsa);
+    await ar.iniciar(overlay);
+    expect(ar.marcarAnclado()).toBeNull(); // todavía no hay punto
+    sesion.entregar(1, cuadro(visor, pose({ x: 1, y: 0, z: -1 }), { anclas: mundo }));
+    const m = ar.marcarAnclado()!;
+    expect(m.normal()).toEqual({ x: 0, y: 1, z: 0 });
+    sesion.entregar(2, cuadro(visor, pose({ x: 1, y: 0, z: -1 }), { anclas: mundo }));
+    await esperar();
+    expect(m.estado()).toBe('anclada');
+    mundo.mover(0, { x: 1.02, y: 0, z: -1.01 });
+    sesion.entregar(3, cuadro(visor, null, { anclas: mundo }));
+    expect(m.posicion()).toEqual({ x: 1.02, y: 0, z: -1.01 });
+    const marcas = escenas.at(-1)!.marcas;
+    expect(marcas).toHaveLength(1);
+    expect(Array.from(marcas[0].matriz.slice(12, 15))).toEqual([
+      Math.fround(1.02),
+      0,
+      Math.fround(-1.01),
+    ]);
+    await ar.terminar();
+    expect(mundo.borradas).toEqual([0]);
+  });
+
+  it('un reinicio de referencia avisa, olvida el piso y deja dudosas las marcas sin ancla', async () => {
+    const { ar, sesion, overlay, escenas } = armar(); // sin anclas
+    await ar.iniciar(overlay);
+    const aviso = vi.fn();
+    ar.onReinicio(aviso);
+    for (let i = 0; i < 6; i++) sesion.entregar(i, cuadro(visor, pose({ x: 0, y: 0, z: -1 })));
+    expect(ar.alturaPiso()).not.toBeNull();
+    ar.marcarAnclado();
+    sesion.reiniciarReferencia();
+    expect(aviso).toHaveBeenCalledTimes(1);
+    expect(ar.alturaPiso()).toBeNull();
+    sesion.entregar(10, cuadro(visor, null));
+    expect(ar.alturaPiso()).toBeNull();
+    expect(escenas.at(-1)!.marcas[0].dudosa).toBe(true);
   });
 });

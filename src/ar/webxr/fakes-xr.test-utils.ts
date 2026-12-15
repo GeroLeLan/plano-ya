@@ -1,5 +1,6 @@
 // Objetos WebXR falsos para los tests de este módulo (no se usan en producción).
 import type {
+  XrAncla,
   XrCuadro,
   XrPose,
   XrPoseVisor,
@@ -37,11 +38,69 @@ export function poseVisor(pos = { x: 0, y: 1.5, z: 0 }, emulada = false): XrPose
   return { transform: t, emulatedPosition: emulada, views: [{ projectionMatrix: IDENTIDAD, transform: t }] };
 }
 
-/** Cuadro con la pose del visor y, opcionalmente, un impacto. */
-export function cuadro(visor: XrPoseVisor | null, impacto: XrPose | null): XrCuadro {
-  const resultados: XrResultadoHitTest[] = impacto ? [{ getPose: () => impacto }] : [];
-  return { getViewerPose: () => visor, getHitTestResults: () => resultados };
+/** XRRigidTransform falso: guarda lo que recibe. */
+export class TransformacionFalsa {
+  constructor(
+    public position: { x: number; y: number; z: number },
+    public orientation: { x: number; y: number; z: number; w: number },
+  ) {}
 }
+
+/**
+ * Lo que ARCore sabe de las anclas: dónde está cada una. Los tests las mueven
+ * (como cuando ARCore corrige el mapa) o las pierden.
+ */
+export class MundoAnclas {
+  readonly posiciones: Array<{ x: number; y: number; z: number }> = [];
+  readonly borradas: number[] = [];
+  readonly perdidas = new Set<number>();
+  /** Si es true, createAnchor rechaza. */
+  fallar = false;
+  private anclas: XrAncla[] = [];
+
+  crear = async (pose: object): Promise<XrAncla> => {
+    if (this.fallar) throw new Error('No se pudo crear el ancla');
+    const i = this.posiciones.length;
+    this.posiciones.push({ ...(pose as TransformacionFalsa).position });
+    const ancla: XrAncla = { anchorSpace: { ancla: i }, delete: () => this.borradas.push(i) };
+    this.anclas.push(ancla);
+    return ancla;
+  };
+
+  mover(i: number, pos: { x: number; y: number; z: number }) {
+    this.posiciones[i] = pos;
+  }
+
+  /** Lo que agrega un cuadro con anclas. */
+  delCuadro(): Pick<XrCuadro, 'createAnchor' | 'getPose' | 'trackedAnchors'> {
+    return {
+      createAnchor: (p) => this.crear(p),
+      getPose: (esp) => {
+        const i = (esp as { ancla?: number }).ancla;
+        return i === undefined ? null : pose(this.posiciones[i]);
+      },
+      trackedAnchors: { has: (a) => !this.perdidas.has(this.anclas.indexOf(a)) },
+    };
+  }
+}
+
+/** Cuadro con la pose del visor y, opcionalmente, un impacto sobre un plano, uno sobre un punto suelto y anclas. */
+export function cuadro(
+  visor: XrPoseVisor | null,
+  impacto: XrPose | null,
+  extras: { puntos?: XrPose | null; anclas?: MundoAnclas } = {},
+): XrCuadro {
+  const resultados: XrResultadoHitTest[] = impacto ? [{ getPose: () => impacto }] : [];
+  const puntos: XrResultadoHitTest[] = extras.puntos ? [{ getPose: () => extras.puntos! }] : [];
+  return {
+    getViewerPose: () => visor,
+    getHitTestResults: (f) => ((f as { tipos?: string[] }).tipos?.includes('point') ? puntos : resultados),
+    ...(extras.anclas?.delCuadro() ?? {}),
+  };
+}
+
+/** Deja correr las promesas pendientes (p. ej. createAnchor). */
+export const esperar = () => new Promise((r) => setTimeout(r, 0));
 
 /** Cuaternión de una rotación alrededor de X (inclina la normal Y). */
 export function rotX(rad: number): XrVector {
@@ -55,16 +114,33 @@ export class SesionFalsa implements XrSesion {
   fuenteCancelada = false;
   espaciosPedidos: string[] = [];
   sinLocalFloor = false;
+  fuentesPedidas: string[][] = [];
+  fuentesCanceladas = 0;
+  sinPuntos = false;
+  private alReiniciar: Array<() => void> = [];
   private alTerminar: Array<() => void> = [];
   baseLayer: unknown = null;
 
   async requestReferenceSpace(tipo: string) {
     this.espaciosPedidos.push(tipo);
     if (tipo === 'local-floor' && this.sinLocalFloor) throw new Error('NotSupportedError');
-    return { tipo };
+    return { tipo, addEventListener: (_t: 'reset', cb: () => void) => this.alReiniciar.push(cb) };
   }
-  async requestHitTestSource() {
-    return { cancel: () => (this.fuenteCancelada = true) };
+  async requestHitTestSource(opciones: { entityTypes?: string[] }) {
+    const tipos = opciones.entityTypes ?? [];
+    if (tipos.includes('point') && this.sinPuntos) throw new Error('NotSupportedError');
+    this.fuentesPedidas.push(tipos);
+    return {
+      tipos,
+      cancel: () => {
+        this.fuentesCanceladas++;
+        if (tipos.includes('plane')) this.fuenteCancelada = true;
+      },
+    };
+  }
+  /** Simula el evento 'reset' del espacio de referencia (perdió la referencia). */
+  reiniciarReferencia() {
+    this.alReiniciar.forEach((f) => f());
   }
   requestAnimationFrame(cb: (t: number, c: XrCuadro) => void) {
     const id = this.sig++;

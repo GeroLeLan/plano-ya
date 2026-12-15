@@ -26,7 +26,7 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 - `FakeArSession` que reproduce una secuencia de puntos (para tests y para desarrollar sin celular).
 
 **T1.4 Sesión AR real (WebXR)** · Toca: `src/ar/webxr/**`
-- `immersive-ar` + `hit-test` + `dom-overlay` con three.js; retícula; detección de soporte. Req: R1.1, R1.2, R1.4, R4.4
+- `immersive-ar` + `hit-test` + `dom-overlay` con WebGL directo; retícula; detección de soporte. Req: R1.1, R1.2, R1.4, R4.4
 - Hecho cuando: prueba manual en un Android real (checklist en el PR) + tests de detección de soporte.
 
 **T1.5 Plano 2D (SVG)** · Toca: `src/plan2d/**`
@@ -34,6 +34,10 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 
 **T1.6 Guardado** · Toca: `src/storage/**`
 - IndexedDB, JSON con `version`, migración. Hecho cuando: tests con fake-indexeddb. Req: R4.1
+
+**T1.7 Anclas y plano de medición** · Depende de: T1.4 · Toca: `src/ar/webxr/**`
+- Anclas por marca, aviso de reinicio de referencia, plano de medición por superficie (horizontal, pared, 3D) con modo forzable, hit-test de puntos sueltos como respaldo, marcas visibles y error de cierre en la página de prueba. Ver design.md, "Precisión: anclas y plano de medición".
+- Hecho cuando: tests con cuadros/anclas falsas (anclas que se mueven, reset, plano de pared y 3D) + prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.5, R1.6, R3.3, NF1
 
 ## Lote 2: Integración (depende del lote 1)
 **T2.1 Pantalla de medición** · Toca: `src/ui/scan/**` · Usa T1.1, T1.3/T1.4. Req: R1.*

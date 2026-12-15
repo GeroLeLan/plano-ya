@@ -2,12 +2,26 @@
 // cada toque fija una esquina y el tramo siguiente arranca ahí, como una polilínea.
 // Se puede deshacer la última esquina y cerrar el contorno (con botón o tocando
 // cerca de la primera). Es lógica pura, así se testea sin celular.
-import { area, distancia, perimetro, proyectarAlPiso, proyectarEsquinas } from '../../core/geometry';
+// T1.7: se mide en el plano de la primera marca (R1.5), las marcas se pueden
+// reubicar cuando sus anclas se mueven (R1.6) y al cerrar se guarda el error de cierre.
+import { area, distancia, perimetro, proyectarAlPiso } from '../../core/geometry';
 import type { Punto2 } from '../../core/model/types';
 import type { Punto3 } from '../ArSession';
+import {
+  area3d,
+  distanciaEnPlano,
+  planoDeMedicion,
+  proyectarEnPlano,
+  type ModoMedicion,
+  type PlanoMedicion,
+  type Vector3,
+} from './superficie';
 
-/** Tocar a menos de esto (m) de la primera esquina cierra el contorno. */
+/** Tocar a menos de esto (m, medido en el plano) de la primera esquina cierra el contorno. */
 export const RADIO_CIERRE = 0.15;
+
+/** Si una marca se mueve menos que esto (m) al reubicarla, no cuenta como cambio. */
+export const MOVIMIENTO_MINIMO = 0.001;
 
 /**
  * Distancia sobre el plano del piso: un ambiente se mide en planta, así que la
@@ -43,74 +57,149 @@ export function contornoSeCruza(esquinas: readonly Punto2[]): boolean {
 
 export type ResultadoMarca = 'inicio' | 'esquina' | 'cerrado' | 'ignorado';
 
+interface Marca {
+  punto: Punto3;
+  normal: Vector3 | null;
+}
+
 export class CintaEncadenada {
-  private esquinas: Punto3[] = [];
+  private marcas: Marca[] = [];
   private cerrado = false;
+  private cierre: number | null = null;
+  private modo: ModoMedicion = 'auto';
 
   constructor(private readonly radioCierre = RADIO_CIERRE) {}
 
-  /** Agrega una esquina; si cae cerca de la primera (y hay al menos 3), cierra el contorno. */
-  marcar(p: Punto3): ResultadoMarca {
+  /** Plano en el que se mide: lo define la primera marca y el modo (R1.5). Sin marcas, null. */
+  get plano(): PlanoMedicion | null {
+    const m = this.marcas[0];
+    return m ? planoDeMedicion(this.modo, m.punto, m.normal) : null;
+  }
+
+  get modoMedicion(): ModoMedicion {
+    return this.modo;
+  }
+
+  /** Cambia el modo; los tramos ya marcados se recalculan en el plano nuevo. */
+  cambiarModo(modo: ModoMedicion): void {
+    this.modo = modo;
+  }
+
+  /** Distancia entre dos puntos en el plano de medición. */
+  distancia(a: Punto3, b: Punto3): number {
+    const plano = this.plano;
+    return plano ? distanciaEnPlano(plano, a, b) : distanciaPiso(a, b);
+  }
+
+  /**
+   * Agrega una esquina; si cae cerca de la primera (y hay al menos 3), cierra el contorno.
+   * `normal` es la de la superficie donde se marcó (null si no hay plano detectado).
+   */
+  marcar(p: Punto3, normal: Vector3 | null = null): ResultadoMarca {
     if (this.cerrado) return 'ignorado';
-    const n = this.esquinas.length;
-    if (n >= 3 && distanciaPiso(this.esquinas[0], p) < this.radioCierre) {
-      this.cerrado = true;
-      return 'cerrado';
+    const n = this.marcas.length;
+    if (n >= 3) {
+      const d = this.distancia(this.marcas[0].punto, p);
+      if (d < this.radioCierre) {
+        this.cerrado = true;
+        this.cierre = d;
+        return 'cerrado';
+      }
     }
-    this.esquinas.push({ ...p });
+    this.marcas.push({ punto: { ...p }, normal: normal ? { ...normal } : null });
     return n === 0 ? 'inicio' : 'esquina';
   }
 
   /** Cierra con el botón. Hace falta al menos un triángulo. */
   cerrar(): boolean {
-    if (this.cerrado || this.esquinas.length < 3) return false;
+    if (this.cerrado || this.marcas.length < 3) return false;
     this.cerrado = true;
+    this.cierre = null;
     return true;
   }
 
   /** Deshace lo último: primero reabre el contorno si estaba cerrado, si no quita la última esquina. */
   deshacer(): void {
-    if (this.cerrado) this.cerrado = false;
-    else this.esquinas.pop();
+    if (this.cerrado) {
+      this.cerrado = false;
+      this.cierre = null;
+    } else this.marcas.pop();
   }
 
   reiniciar(): void {
-    this.esquinas = [];
+    this.marcas = [];
     this.cerrado = false;
+    this.cierre = null;
+  }
+
+  /**
+   * Mueve las esquinas a donde están ahora sus anclas (R1.6). Recibe una posición
+   * por esquina, en orden. Devuelve true si alguna se movió de verdad.
+   */
+  reubicar(puntos: readonly Punto3[]): boolean {
+    if (puntos.length !== this.marcas.length) {
+      throw new Error(`reubicar: ${puntos.length} puntos para ${this.marcas.length} esquinas`);
+    }
+    let cambio = false;
+    puntos.forEach((p, i) => {
+      const m = this.marcas[i];
+      if (Math.hypot(p.x - m.punto.x, p.y - m.punto.y, p.z - m.punto.z) >= MOVIMIENTO_MINIMO) {
+        m.punto = { ...p };
+        cambio = true;
+      }
+    });
+    return cambio;
   }
 
   get puntos(): readonly Punto3[] {
-    return this.esquinas;
+    return this.marcas.map((m) => m.punto);
   }
 
   get estaCerrado(): boolean {
     return this.cerrado;
   }
 
+  /**
+   * Al cerrar tocando cerca de la primera esquina: cuánto faltaba (m, en el plano).
+   * Mide la deriva acumulada en la vuelta. null si no se cerró así.
+   */
+  get errorCierre(): number | null {
+    return this.cierre;
+  }
+
   /** Desde dónde sale la línea en vivo (la última esquina), o null si no hay o ya se cerró. */
   inicioEnVivo(): Punto3 | null {
-    return this.cerrado ? null : (this.esquinas.at(-1) ?? null);
+    return this.cerrado ? null : (this.marcas.at(-1)?.punto ?? null);
   }
 
   /** Polilínea a dibujar fija: las esquinas, más el lado de cierre si está cerrado. */
   polilinea(): Punto3[] {
-    return this.cerrado ? [...this.esquinas, this.esquinas[0]] : [...this.esquinas];
+    const p = this.marcas.map((m) => m.punto);
+    return this.cerrado ? [...p, p[0]] : p;
   }
 
-  /** Largo de cada tramo sobre el piso (incluye el de cierre si está cerrado). */
+  /** Largo de cada tramo en el plano de medición (incluye el de cierre si está cerrado). */
   tramos(): number[] {
     const p = this.polilinea();
-    return p.slice(1).map((b, i) => distanciaPiso(p[i], b));
+    return p.slice(1).map((b, i) => this.distancia(p[i], b));
   }
 
   /**
-   * Perímetro y superficie en el plano del piso; solo con el contorno cerrado (R1.3).
+   * Perímetro y superficie en el plano de medición; solo con el contorno cerrado (R1.3, R1.5).
    * Si el contorno se cruza, el área no tiene sentido: `area` es null y `seCruza` true.
+   * En 3D el área sale por Newell y no se revisa el cruce.
    */
   resumen(): { perimetro: number; area: number | null; seCruza: boolean } | null {
     if (!this.cerrado) return null;
-    const plano = proyectarEsquinas(this.esquinas);
-    const seCruza = contornoSeCruza(plano);
-    return { perimetro: perimetro(plano), area: seCruza ? null : area(plano), seCruza };
+    const plano = this.plano!;
+    const puntos = this.marcas.map((m) => m.punto);
+    const en2d = puntos.map((p) => proyectarEnPlano(plano, p));
+    if (en2d.some((q) => q === null)) {
+      const per = this.tramos().reduce((a, b) => a + b, 0);
+      return { perimetro: per, area: area3d(puntos), seCruza: false };
+    }
+    const plano2 = en2d as Punto2[];
+    const seCruza = contornoSeCruza(plano2);
+    return { perimetro: perimetro(plano2), area: seCruza ? null : area(plano2), seCruza };
   }
 }
