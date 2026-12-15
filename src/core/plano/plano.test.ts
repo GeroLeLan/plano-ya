@@ -225,7 +225,7 @@ describe('imanar (R2.2: imán entre paredes)', () => {
   });
 });
 
-describe('figuraEnPunto (qué figura está bajo el dedo)', () => {
+describe('figuraEnPunto (R2.2: qué figura está bajo el dedo)', () => {
   const pieza = rect(4, 3, { x: 10, y: 0, rotacion: 0 });
   const mesa = rect(1.2, 0.7, { x: 11, y: 1, rotacion: 0 }, { tipo: 'objeto' });
   const girada = rect(2, 1, { x: 0, y: 0, rotacion: Math.PI / 2 }); // ocupa x ∈ [-1, 0], y ∈ [0, 2]
@@ -248,7 +248,7 @@ describe('figuraEnPunto (qué figura está bajo el dedo)', () => {
   });
 });
 
-describe('ubicacionInicial (figura nueva sin superponerse)', () => {
+describe('ubicacionInicial (R2.2: figura nueva sin superponerse)', () => {
   function proyecto(...ambientes: Ambiente[]): Proyecto {
     return { ...crearProyecto('Depto', () => 'p'), ambientes };
   }
@@ -259,8 +259,10 @@ describe('ubicacionInicial (figura nueva sin superponerse)', () => {
     return a.minX < b.maxX && b.minX < a.maxX && a.minY < b.maxY && b.minY < a.maxY;
   }
 
-  it('con el proyecto vacío queda en el origen', () => {
+  it('con el proyecto vacío queda con su esquina de arriba a la izquierda en el origen', () => {
     expect(ubicacionInicial(proyecto(), rect(3, 3))).toEqual({ x: 0, y: 0, rotacion: 0 });
+    const corrida = figura(enL.map((q) => ({ x: q.x - 7, y: q.y + 3 })));
+    expect(ubicacionInicial(proyecto(), corrida)).toEqual({ x: 7, y: -3, rotacion: 0 });
   });
 
   it('aparece a la derecha de todo, alineada arriba, sin superponerse', () => {

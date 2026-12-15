@@ -30,14 +30,14 @@ function caja(puntos: readonly Punto2[]): Caja {
  * Ubicación de una figura recién medida: sin girar, a la derecha de todo lo que
  * ya hay en el proyecto (con `SEPARACION_INICIAL` de aire) y alineada arriba con
  * lo existente. Como queda entera a la derecha de la caja que encierra al resto,
- * no se superpone con nada. Con el proyecto vacío, queda en el origen.
+ * no se superpone con nada. Con el proyecto vacío, la caja de la figura arranca en el origen.
  * Si `nueva` ya está en el proyecto (mismo id), no se cuenta a sí misma.
  */
 export function ubicacionInicial(proyecto: Proyecto, nueva: Ambiente): Ubicacion {
   const otras = proyecto.ambientes.filter((a) => a.id !== nueva.id);
-  if (otras.length === 0) return { x: 0, y: 0, rotacion: 0 };
-  const existente = caja(otras.flatMap(esquinasEnPlano));
   const propia = caja(esquinasCorregidas(nueva));
+  if (otras.length === 0) return { x: -propia.minX + 0, y: -propia.minY + 0, rotacion: 0 }; // + 0 evita -0
+  const existente = caja(otras.flatMap(esquinasEnPlano));
   return {
     x: existente.maxX + SEPARACION_INICIAL - propia.minX,
     y: existente.minY - propia.minY,
