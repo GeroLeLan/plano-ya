@@ -34,7 +34,20 @@ export interface Ambiente {
   alto: number;
   correcciones: Correccion[];
   ubicacion: Ubicacion;
+  /**
+   * Qué se midió (T0.3, R2.3, R3.1). Los objetos no suman a la superficie total.
+   * Opcional para que los proyectos ya guardados sigan valiendo: si falta, es 'ambiente'.
+   */
+  tipo?: TipoFigura;
+  /**
+   * El usuario indicó que todos los ángulos son rectos (T0.3, R3.4): la geometría
+   * corregida endereza el contorno a 90°. Opcional: si falta, es false.
+   */
+  angulosRectos?: boolean;
 }
+
+/** Una habitación (suma m²) o un objeto (mesa, placard: no suma) (R2.3). */
+export type TipoFigura = 'ambiente' | 'objeto';
 
 /** Un departamento o proyecto con varios ambientes (R2.1). Se guarda como JSON versionado (R4.1). */
 export interface Proyecto {
