@@ -8,6 +8,7 @@
 import type { ArSession, Punto3 } from '../../ar/ArSession';
 import { cuadrosDeEsquinas, FakeArSession } from '../../ar/fake';
 import type { PuntoAnclado } from '../../ar/webxr/anclas';
+import type { EstadoTrabajo, SuperficieTrabajo } from '../../ar/webxr/plano-virtual';
 import type { Vector3 } from '../../ar/webxr/superficie';
 
 export interface EstadoEtiqueta {
@@ -26,6 +27,10 @@ export interface SesionMedicion extends ArSession {
   onReinicio?(cb: () => void): void;
   imanEsquinas?(si: boolean): void;
   imanEsquinasActivo?(): boolean;
+  /** Piso, techo o pared con plano virtual (T1.12, R1.9). */
+  superficieTrabajo?(s: SuperficieTrabajo): void;
+  altoTecho?(m: number | null): void;
+  estadoTrabajo?(): EstadoTrabajo | null;
 }
 
 /** Una marca tomada: dónde está ahora y la normal de su superficie. */

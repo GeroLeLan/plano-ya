@@ -12,15 +12,53 @@ import type { Ambiente, Proyecto, Punto2, TipoFigura } from '../../core/model/ty
 import { ubicacionInicial } from '../../core/plano';
 import type { Punto3 } from '../../ar/ArSession';
 import { contornoSeCruza } from '../../ar/webxr/cinta';
-import { proyectarEnPlano, type PlanoMedicion } from '../../ar/webxr/superficie';
+import type { SuperficieTrabajo } from '../../ar/webxr/plano-virtual';
+import { proyectarEnPlano, type ModoMedicion, type PlanoMedicion } from '../../ar/webxr/superficie';
 
-/** Lo que se elige antes de medir (R3.4). */
+/** Lo que se elige antes de medir (R3.4, R1.9). */
 export interface OpcionesMedicion {
   tipo: TipoFigura;
   angulosRectos: boolean;
+  /** Dónde se marcan las esquinas (R1.9, T2.7). */
+  superficie: SuperficieTrabajo;
+  /** Alto del techo escrito (m), solo con superficie 'techo'; null = que lo estime. */
+  altoTecho: number | null;
 }
 
-export const OPCIONES_POR_DEFECTO: OpcionesMedicion = { tipo: 'ambiente', angulosRectos: false };
+export const OPCIONES_POR_DEFECTO: OpcionesMedicion = {
+  tipo: 'ambiente',
+  angulosRectos: false,
+  superficie: 'piso',
+  altoTecho: null,
+};
+
+/** Una habitación se mide en el piso; un objeto (mesa, placard), sobre su propia superficie. */
+export function superficiePorDefecto(tipo: TipoFigura): SuperficieTrabajo {
+  return tipo === 'objeto' ? 'auto' : 'piso';
+}
+
+/** Con piso o techo se mide en planta; con pared u otra superficie, según la primera marca (R1.5). */
+export function modoCinta(superficie: SuperficieTrabajo): ModoMedicion {
+  return superficie === 'piso' || superficie === 'techo' ? 'horizontal' : 'auto';
+}
+
+/** Alto de techo razonable (m). */
+export const ALTO_MINIMO = 1.5;
+export const ALTO_MAXIMO = 6;
+
+/**
+ * Lee el alto del techo escrito ("2,60", "2.6" o vacío). Vacío → null (que lo estime).
+ * Si no es un número razonable devuelve un motivo para mostrar.
+ */
+export function leerAltoTecho(texto: string): { ok: true; alto: number | null } | { ok: false; motivo: string } {
+  const limpio = texto.trim().replace(',', '.').replace(/\s*m$/i, '');
+  if (limpio === '') return { ok: true, alto: null };
+  const v = Number(limpio);
+  if (!Number.isFinite(v) || v < ALTO_MINIMO || v > ALTO_MAXIMO) {
+    return { ok: false, motivo: `El alto del techo tiene que ser un número entre ${String(ALTO_MINIMO).replace('.', ',')} y ${ALTO_MAXIMO} m (por ejemplo 2,60), o dejalo vacío.` };
+  }
+  return { ok: true, alto: v };
+}
 
 /** Sugerencias de nombre según lo que se midió (R3.1). */
 export const SUGERENCIAS: Readonly<Record<TipoFigura, readonly string[]>> = {
@@ -85,7 +123,7 @@ export type ResultadoFigura = { ok: true; figura: Ambiente } | { ok: false; moti
 export function armarFigura(
   proyecto: Proyecto,
   esquinas: readonly Punto2[],
-  opciones: OpcionesMedicion,
+  opciones: Pick<OpcionesMedicion, 'tipo' | 'angulosRectos'>,
   nombre: string,
   crearId?: CrearId,
 ): ResultadoFigura {
