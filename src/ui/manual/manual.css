@@ -1,0 +1,16 @@
+/* Cargar a mano (T2.6). Usa la base de medicion.css (.medicion). */
+.manual [hidden] { display: none !important; }
+.manual .rectangulo { display: flex; gap: 0.8rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+.manual .rectangulo label { flex: 1; font-size: 1.05rem; }
+.manual input.metros, .manual input.angulo { font-size: 1.15rem; padding: 0.5rem; box-sizing: border-box; }
+.manual .rectangulo input.metros { width: 100%; }
+.manual .paredes { padding-left: 0; list-style: none; margin: 0.4rem 0; }
+.manual .paredes li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0;
+  border-bottom: 1px solid #e5e5e5; }
+.manual .paredes .n { font-weight: bold; min-width: 4.2rem; }
+.manual .paredes input.metros { width: 6.5rem; }
+.manual .paredes input.angulo { width: 3.6rem; }
+.manual .paredes select { font-size: 1.05rem; padding: 0.4rem; }
+.manual .paredes .cierra { color: #555; font-style: italic; }
+.manual .paredes .quitar { margin-left: auto; }
+.manual .etiqueta-nombre { display: block; font-weight: bold; margin-top: 0.8rem; }

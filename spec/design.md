@@ -1,4 +1,4 @@
-# Diseño (v0.6)
+# Diseño (v0.7)
 
 > Decisión D1 tomada (2026-12-11): **v1 = página web con WebXR para Chrome de Android.** iPhone con LiDAR queda como posible v2 (ver "Alternativas descartadas").
 
@@ -87,6 +87,20 @@ Conclusión:
 - Una figura nueva aparece a la derecha de todo lo que ya está, sin superponerse.
 - Los objetos se dibujan con línea punteada y pueden quedar adentro de una habitación. No suman m² (R2.3).
 - Toda la lógica (mover, rotar, imán, qué figura está bajo el dedo, ubicación inicial) es pura, en `src/core/plano/`; la UI solo traduce gestos.
+
+## Cargar medidas a mano (R3.5, T2.6)
+Sirve para quien ya midió con cinta, tiene un plano en papel o usa un equipo sin AR (iPhone, compu).
+
+- **Dónde:** en el plano del proyecto, botón "Cargar a mano" al lado de "Medir". Está siempre, aunque el equipo no pueda medir con la cámara. Ruta `#/p/<id>/a-mano`.
+- **Una sola pantalla:** qué es (Habitación / Objeto), cómo cargarlo, las medidas, el nombre (con las mismas sugerencias que al medir) y una vista previa con m² y perímetro que se actualiza mientras se escribe. Guardar con el nombre vacío usa `nombrePorDefecto`.
+- **Rectángulo:** largo y ancho. Es el caso más común y el más fácil de escribir.
+- **Pared por pared:** una fila por pared, en orden, recorriendo el contorno: largo y, al final de la pared, "doblo a la derecha / izquierda" y el ángulo entre las dos paredes (90° de entrada; 135° para un chanfle). Se pide el ángulo entre paredes y no "cuánto giro" porque es lo que se mide con una escuadra o un transportador. La última pared no tiene giro: cierra contra la primera. Mínimo 3 paredes; se agregan y quitan filas.
+- **Números:** en metros, con coma o punto (`3,45` o `3.45`). Largo mayor que 0 y hasta 100 m; ángulo entre 1° y 179°.
+- **Cómo se arma la figura** (lógica pura, `src/ui/manual/contorno.ts`): se arranca en (0, 0) mirando a +x; cada pared avanza su largo y al final se gira `180° − ángulo` (a la derecha suma, a la izquierda resta; con la y hacia abajo del SVG, derecha es sentido horario en la pantalla).
+- **Error de cierre:** con medidas reales el final de la última pared casi nunca cae justo en el inicio. Si la diferencia es de hasta `máx(5 cm, 1 % del perímetro)`, se reparte entre las esquinas en proporción al largo recorrido hasta cada una (regla de la brújula: la esquina 0 no se mueve, la última se mueve casi todo) y se avisa `No cerraba por X cm: lo repartí entre las paredes`. Si es mayor, no se guarda y se avisa cuánto falta: casi seguro hay un largo o un giro mal escrito.
+- **Ángulos rectos:** el rectángulo, y la carga pared por pared con todos los ángulos en 90°, se guardan con `angulosRectos: true`, así `esquinasCorregidas()` termina de enderezar lo que quede del reparto y las correcciones de cinta (R3.2) mantienen las esquinas a 90°.
+- **Validaciones:** si el contorno se cruza a sí mismo, no se guarda. El alto queda en 0, igual que al medir con la cámara (pendiente).
+- La figura se arma con `armarFigura` (la misma de T2.1), así entra al plano a la derecha de lo que ya hay, igual que una medida con la cámara. Contrato: no cambia.
 
 ## Flujo de medición
 1. Detectar piso (hit-test) → el usuario marca esquinas en orden → cerrar polígono.

@@ -2,15 +2,17 @@
 //   #/             lista de proyectos (T2.3)
 //   #/p/<id>       plano armable del proyecto (T2.3)
 //   #/p/<id>/medir medición de una habitación u objeto (T2.1)
+//   #/p/<id>/a-mano cargar las medidas a mano, sin la cámara (T2.6)
 // `?simulado` en la URL usa una medición simulada (FakeArSession), para probar
 // el recorrido completo en la compu sin celular (CLAUDE.md, regla 6).
 import { agregarAmbiente } from './core/model/operaciones';
-import type { Proyecto } from './core/model/types';
+import type { Ambiente, Proyecto } from './core/model/types';
 import { WebXrArSession, diagnosticarSoporte, entornoDelNavegador, mensajeSinSoporte } from './ar/webxr';
 import { AlmacenProyectos } from './storage';
 import { montarLista } from './ui/projects/ListaProyectos';
 import { montarPlano } from './ui/projects/PantallaPlano';
 import { montarMedicion } from './ui/scan/PantallaMedicion';
+import { montarManual } from './ui/manual/PantallaManual';
 import { FORMAS_SIMULADAS, sesionSimulada, type SesionMedicion } from './ui/scan/sesion';
 import { VERSION } from './version';
 
@@ -48,7 +50,7 @@ async function mostrar() {
   const vigente = () => esta === navegacion;
   desmontar();
   desmontar = () => undefined;
-  const [, id, accion] = /^#\/p\/([^/]+)(?:\/(medir))?$/.exec(location.hash) ?? [];
+  const [, id, accion] = /^#\/p\/([^/]+)(?:\/(medir|a-mano))?$/.exec(location.hash) ?? [];
 
   if (!id) {
     const motivo = await sinAr;
@@ -70,6 +72,23 @@ async function mostrar() {
   if (!vigente()) return;
   if (!proyecto) return error('No se encontró el proyecto.');
 
+  /** Suma la figura nueva al proyecto y vuelve al plano. */
+  const sumarFigura = async (figura: Ambiente) => {
+    // Se relee por si cambió mientras se medía (otra pestaña).
+    const actual: Proyecto = (await almacen.leer(proyecto.id)) ?? proyecto;
+    await almacen.guardar(agregarAmbiente(actual, figura));
+    ir(`#/p/${proyecto.id}`);
+  };
+
+  if (accion === 'a-mano') {
+    desmontar = montarManual(app, {
+      proyecto,
+      alGuardar: sumarFigura,
+      alCancelar: () => ir(`#/p/${proyecto.id}`),
+    });
+    return;
+  }
+
   if (accion === 'medir') {
     const sesion: SesionMedicion = simulado
       ? sesionSimulada(FORMAS_SIMULADAS[medicionesSimuladas++ % FORMAS_SIMULADAS.length])
@@ -78,13 +97,7 @@ async function mostrar() {
       proyecto,
       sesion,
       simulada: simulado,
-      alGuardar: async (figura) => {
-        // Se relee por si cambió mientras se medía (otra pestaña).
-        const actual: Proyecto = (await almacen.leer(proyecto.id)) ?? proyecto;
-        const nuevo = agregarAmbiente(actual, figura);
-        await almacen.guardar(nuevo);
-        ir(`#/p/${proyecto.id}`);
-      },
+      alGuardar: sumarFigura,
       alCancelar: () => ir(`#/p/${proyecto.id}`),
     });
     return;
@@ -97,6 +110,7 @@ async function mostrar() {
     guardar: (p) => almacen.guardar(p),
     alMedir: motivo ? null : () => ir(`#/p/${proyecto.id}/medir`),
     motivoSinMedir: motivo ?? undefined,
+    alCargarAMano: () => ir(`#/p/${proyecto.id}/a-mano`),
     alVolver: () => ir('#/'),
   });
 }

@@ -52,6 +52,8 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 **Integración del lote 2** · Lo hace el orquestador junto con T2.1/T2.3 · Toca: `src/main.ts`, `index.html`
 - Rutas entre pantallas (`#/` lista, `#/p/<id>` plano, `#/p/<id>/medir` medición) y guardado en IndexedDB. Con `?simulado` en la URL la medición usa la FakeArSession, para probar el recorrido en la compu (regla 6).
 **T2.4 Export PDF/PNG/JSON** · Toca: `src/export/**` · Usa T1.5. Req: R4.2, R4.3
+**T2.6 Cargar medidas a mano** · Depende de: T2.1, T2.3 · Toca: `src/ui/manual/**` (nuevo), `src/main.ts` (ruta `#/p/<id>/a-mano`), `src/ui/projects/PantallaPlano.ts` (solo el botón "Cargar a mano"). Ver design.md, "Cargar medidas a mano".
+- Hecho cuando: tests de `contorno.ts` (rectángulo, L pared por pared con un giro a la izquierda, chanfle a 135°, números con coma, cierre que no da por 3 cm se reparte y la primera esquina no se mueve, cierre que no da por 50 cm se rechaza, contorno que se cruza, menos de 3 paredes, largos y ángulos fuera de rango, `angulosRectos` solo con todo a 90°) y recorrido en la compu con `npm run dev`. Req: R3.5, R2.2, R3.1, R4.4 · Modelo: Sonnet
 **T2.5 PWA offline** · Toca: `public/manifest.webmanifest`, `src/sw.ts`. Req: NF2
 
 ## Lote 1b: Nombres, ángulos rectos y plano armable (pedido de Rori, 2026-12-15)
