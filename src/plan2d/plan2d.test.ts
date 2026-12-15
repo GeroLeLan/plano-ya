@@ -163,3 +163,78 @@ describe('planoProyectoSvg (R2.2, R2.3)', () => {
     expect(svg).not.toContain('Infinity');
   });
 });
+
+// T1.10: correcciones, objetos y selección. Requisitos: R1.3, R2.2, R2.3, R3.2, R3.4.
+describe('T1.10: geometría corregida (R3.2, R3.4)', () => {
+  it('dibuja el contorno corregido y no el original', () => {
+    // Cinta: el lado 0 mide 4,20 m y no 4,00 m. El plano, el m² y el perímetro lo reflejan.
+    const base = ambiente({ esquinas: rectangulo.esquinas, correcciones: [{ lado: 0, largoMedido: 4, largoCorregido: 4.2 }] });
+    const svg = planoAmbienteSvg(base);
+    expect(svg).toContain('>4,20 m<');
+    expect(svg).not.toContain('>4,00 m<');
+    expect(svg).toContain('class="cota corregida"');
+    expect(svg).not.toContain('>12,00 m²<');
+  });
+
+  it('con ángulos rectos dibuja el contorno enderezado', async () => {
+    const torcido = ambiente({
+      angulosRectos: true,
+      esquinas: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0.1 },
+        { x: 3.95, y: 3.05 },
+        { x: -0.05, y: 3 },
+      ],
+    });
+    const svg = planoAmbienteSvg(torcido);
+    expect(svg.match(/class="cota"/g)).toHaveLength(4);
+    const lados = [...svg.matchAll(/class="cota"[^>]*>([^<]*)</g)].map((m) => m[1]);
+    expect(lados[0]).toBe(lados[2]);
+    expect(lados[1]).toBe(lados[3]);
+    await expect(svg).toMatchFileSnapshot('./__snapshots__/ambiente-corregido.svg');
+  });
+});
+
+describe('T1.10: objetos y selección (R2.2, R2.3)', () => {
+  const mesa = ambiente({
+    id: 'm1',
+    nombre: 'Mesa',
+    tipo: 'objeto',
+    ubicacion: { x: 1, y: 1, rotacion: 0 },
+    esquinas: [
+      { x: 0, y: 0 },
+      { x: 1.2, y: 0 },
+      { x: 1.2, y: 0.7 },
+      { x: 0, y: 0.7 },
+    ],
+  });
+  const proyecto: Proyecto = { id: 'p2', nombre: 'Depto', version: 1, ambientes: [mesa, rectangulo] };
+
+  it('habitación con un objeto adentro: snapshot', async () => {
+    await expect(planoProyectoSvg(proyecto)).toMatchFileSnapshot('./__snapshots__/proyecto-con-objeto.svg');
+  });
+
+  it('el objeto va punteado y se dibuja arriba de la habitación', () => {
+    const svg = planoProyectoSvg(proyecto);
+    expect(svg).toContain('stroke-dasharray');
+    expect(svg.match(/stroke-dasharray/g)).toHaveLength(1);
+    expect(svg.indexOf('data-id="m1"')).toBeGreaterThan(svg.indexOf('data-id="a1"'));
+  });
+
+  it('el total no suma los objetos', () => {
+    const svg = planoProyectoSvg(proyecto);
+    expect(svg).toContain('Total 12,00 m²');
+    expect(svg).toContain('>0,84 m²<'); // el objeto muestra su propia superficie
+  });
+
+  it('resalta solo la figura seleccionada', () => {
+    const svg = planoProyectoSvg(proyecto, { seleccionada: 'm1' });
+    expect(svg.match(/class="ambiente objeto seleccionada"/g)).toHaveLength(1);
+    expect(svg.match(/seleccionada/g)).toHaveLength(1);
+    expect(planoProyectoSvg(proyecto)).not.toContain('seleccionada');
+  });
+
+  it('proyectos viejos sin tipo se tratan como habitación', () => {
+    expect(planoProyectoSvg({ ...proyecto, ambientes: [rectangulo] })).not.toContain('stroke-dasharray');
+  });
+});
