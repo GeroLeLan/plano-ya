@@ -1,6 +1,6 @@
 # Requisitos (borrador v0.2)
 
-> Estado: v0.4. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu; R1.7 y R1.8 pedidos el 2026-12-15.
+> Estado: v0.5. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu; R1.7 y R1.8 pedidos el 2026-12-15.
 
 ## Visión
 Una app de celular que, usando la cámara, mide las dimensiones de una habitación y de un departamento completo, y entrega un plano con medidas y superficies.

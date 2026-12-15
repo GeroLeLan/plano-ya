@@ -41,7 +41,7 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 
 **T1.11 Retícula de referencia e imán de esquinas** · Depende de: T1.7 · Toca: `src/ar/webxr/**`
 - Etiqueta `⌀ 18 cm · a X m` al lado del anillo, punto central, anillo dibujado en el punto que se marca, memoria de paredes, esquinas candidatas y pegado con histéresis, botón para apagar el imán. Ver design.md, "Retícula de referencia e imán de esquinas".
-- Hecho cuando: tests de `esquinas.ts` (rincón a 90° y a 100°, paralelas sin esquina, cruce lejano ignorado, pegado a 10 cm y no a 14 cm, histéresis, reset), test de la proyección de la etiqueta a la pantalla, y prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.7, R1.8, NF1 · Modelo: Opus
+- Hecho cuando: tests de `esquinas.ts` (rincón a 90° y a 100°, paralelas sin esquina, cruce lejano ignorado, pegado a 10 cm y no a 14 cm, histéresis, reset, imán apagado o sin paredes); ver la lista completa en design.md, test de la proyección de la etiqueta a la pantalla, y prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.7, R1.8, NF1 · Modelo: Opus
 
 ## Lote 2: Integración (depende del lote 1)
 **T2.1 Pantalla de medición** · Toca: `src/ui/scan/**` · Usa T1.1, T1.3/T1.4, T1.8. Req: R1.*, R3.1, R3.4
