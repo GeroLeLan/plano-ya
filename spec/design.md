@@ -77,6 +77,9 @@ Conclusión:
 1. Antes de empezar: "¿Qué vas a medir?" Habitación / Objeto, y el interruptor "Todos los ángulos son rectos" (apagado). Ambas cosas se guardan en el ambiente (`tipo`, `angulosRectos`).
 2. Al terminar: "¿Le querés poner nombre?", con un campo de texto y sugerencias según el tipo. "Guardar" usa el nombre; "Más tarde" usa `nombrePorDefecto(proyecto, tipo)`: "Habitación N" u "Objeto N", con N = uno más que el mayor número ya usado para ese tipo (así no se repite un nombre aunque se haya borrado uno).
 
+3. Qué se guarda (T2.1): las esquinas en el plano en que se midió (en planta si fue piso, techo o mesa; sobre la pared si fue una pared). Medido en "3D libre" no se puede dibujar y se pide volver a medir. El alto queda en 0 hasta que se mida (pendiente).
+4. Extras de WebXR (anclas, líneas, etiqueta, imán) **no suben al contrato**: la pantalla los usa si la sesión los tiene (`SesionMedicion` en `src/ui/scan/sesion.ts`, todos opcionales) y con la sesión simulada mide solo con `marcarPunto()`.
+
 ### Plano armable (R2.2, T1.9 + T2.3)
 - Cada figura (habitación u objeto) tiene su `ubicacion` (x, y, rotación) dentro del plano común; `aPlanoGeneral` ya la aplica.
 - Gestos: un dedo arrastra la figura tocada; dos dedos (o los botones ↺ ↻) la rotan. Los botones rotan de a 90°; el gesto rota libre pero se "pega" a múltiplos de 15° si queda a menos de 3°.

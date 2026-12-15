@@ -49,6 +49,8 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 **T2.2 Revisión y corrección** · Toca: `src/ui/review/**` · Usa T1.2, T1.5. Req: R3.*
 **T2.3 Lista de proyectos y plano armable** · Toca: `src/ui/projects/**` · Usa T1.6, T1.9, T1.10. Req: R2.*, R4.1
 - Incluye la vista "Plano": arrastrar, rotar e imán con la lógica de T1.9; guarda cada `ubicacion` al soltar.
+**Integración del lote 2** · Lo hace el orquestador junto con T2.1/T2.3 · Toca: `src/main.ts`, `index.html`
+- Rutas entre pantallas (`#/` lista, `#/p/<id>` plano, `#/p/<id>/medir` medición) y guardado en IndexedDB. Con `?simulado` en la URL la medición usa la FakeArSession, para probar el recorrido en la compu (regla 6).
 **T2.4 Export PDF/PNG/JSON** · Toca: `src/export/**` · Usa T1.5. Req: R4.2, R4.3
 **T2.5 PWA offline** · Toca: `public/manifest.webmanifest`, `src/sw.ts`. Req: NF2
 
