@@ -9,6 +9,7 @@
 import type { CalidadSeguimiento, Punto3 } from '../ArSession';
 import type { PuntoAnclado } from './anclas';
 import { CintaEncadenada, RADIO_CIERRE } from './cinta';
+import { textoTrabajo, type SuperficieTrabajo } from './plano-virtual';
 import type { ModoMedicion, PlanoMedicion, Superficie } from './superficie';
 import { WebXrArSession } from './WebXrArSession';
 import { diagnosticarSoporte, entornoDelNavegador, mensajeSinSoporte } from './soporte';
@@ -44,6 +45,23 @@ function mostrarEtiqueta() {
   e.style.left = `${(est.centro.x + est.radio) * ancho + 8}px`;
   e.style.top = `${est.centro.y * window.innerHeight}px`;
   e.style.display = 'block';
+}
+
+// T1.12 (R1.9): dónde se marca. Con piso, techo o pared se usa un plano virtual.
+const TRABAJOS: SuperficieTrabajo[] = ['auto', 'piso', 'techo', 'pared'];
+const NOMBRE_TRABAJO: Record<SuperficieTrabajo, string> = {
+  auto: 'otra superficie',
+  piso: 'piso',
+  techo: 'techo',
+  pared: 'pared',
+};
+let trabajo: SuperficieTrabajo = 'auto';
+
+/** Piso y techo se miden en planta; pared y otra superficie, según la primera marca. */
+function aplicarTrabajo() {
+  ar.superficieTrabajo(trabajo);
+  cinta.cambiarModo(trabajo === 'piso' || trabajo === 'techo' ? 'horizontal' : 'auto');
+  $('trabajo').textContent = `Marcar en: ${NOMBRE_TRABAJO[trabajo]}`;
 }
 
 const MODOS: ModoMedicion[] = ['auto', 'horizontal', '3d'];
@@ -122,6 +140,8 @@ function mostrarReticula(p: Punto3 | null, calidad: CalidadSeguimiento) {
   c.textContent = calidad;
   c.className = calidad;
   $('piso').textContent = ar.alturaPiso() === null ? 'buscando…' : 'detectado';
+  const est = ar.estadoTrabajo();
+  $('trabajoTexto').textContent = est ? (textoTrabajo(est) ?? '') : '';
   $('consejo').textContent =
     calidad === 'buena'
       ? ''
@@ -142,6 +162,7 @@ function mostrarReticula(p: Punto3 | null, calidad: CalidadSeguimiento) {
 
 $('iniciar').addEventListener('click', async () => {
   cinta.reiniciar();
+  aplicarTrabajo();
   anclas = []; // la sesión anterior ya las borró al terminar
   $('aviso').textContent = '';
   // Se muestra por JS y no con :xr-overlay porque el minificador de CSS no conoce esa pseudo-clase.
@@ -176,6 +197,17 @@ $('marcar').addEventListener('click', () => {
   else m.liberar();
   vibrar(r === 'cerrado' ? [25, 50, 25, 50, 25] : 25);
   actualizar();
+});
+
+$('trabajo').addEventListener('click', () => {
+  trabajo = TRABAJOS[(TRABAJOS.indexOf(trabajo) + 1) % TRABAJOS.length];
+  aplicarTrabajo();
+  actualizar();
+});
+
+$<HTMLInputElement>('alto').addEventListener('change', (ev) => {
+  const v = Number.parseFloat((ev.target as HTMLInputElement).value.replace(',', '.'));
+  ar.altoTecho(Number.isFinite(v) && v > 0 ? v : null);
 });
 
 $('modo').addEventListener('click', () => {
