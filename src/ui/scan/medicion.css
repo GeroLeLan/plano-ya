@@ -6,6 +6,11 @@
 .medicion .opcion:has(input:checked) { border-color: #2563eb; background: #eef3ff; }
 .medicion .interruptor { display: block; font-size: 1.1rem; padding: 0.6rem 0; }
 .medicion .interruptor input { transform: scale(1.4); margin-right: 0.5rem; }
+.medicion h3 { margin: 0.6rem 0 0.5rem; font-size: 1.05rem; }
+.medicion .superficies .opcion { flex: 1 1 40%; font-size: 1rem; padding: 0.6rem; }
+.medicion .fila-alto { display: block; font-size: 1.05rem; margin: 0.3rem 0 0.6rem; }
+.medicion .fila-alto .alto { width: 5em; font-size: 1.05rem; padding: 0.3rem; }
+.medicion .trabajo { color: #9cd3ff; }
 .medicion .ayuda { color: #555; font-size: 0.95rem; }
 .medicion .error { color: #b91c1c; font-weight: bold; }
 .medicion .aviso-claro { color: #92400e; background: #fef3c7; padding: 0.5rem; border-radius: 0.4rem; }

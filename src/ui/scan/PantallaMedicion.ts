@@ -7,6 +7,7 @@
 import type { CalidadSeguimiento, Punto3 } from '../../ar/ArSession';
 import { CintaEncadenada, RADIO_CIERRE } from '../../ar/webxr/cinta';
 import type { ModoMedicion } from '../../ar/webxr/superficie';
+import { textoTrabajo, type SuperficieTrabajo } from '../../ar/webxr/plano-virtual';
 import type { Ambiente, Proyecto, Punto2 } from '../../core/model/types';
 import { nombrePorDefecto } from '../../core/model/operaciones';
 import { formatearM2, formatearMetros, planoAmbienteSvg } from '../../plan2d';
@@ -16,7 +17,10 @@ import {
   armarFigura,
   avisoAngulos,
   contornoParaGuardar,
+  leerAltoTecho,
+  modoCinta,
   OPCIONES_POR_DEFECTO,
+  superficiePorDefecto,
   SUGERENCIAS,
   type OpcionesMedicion,
 } from './flujo';
@@ -53,6 +57,30 @@ function h<K extends keyof HTMLElementTagNameMap>(
 const cm = (m: number) => `${(m * 100).toFixed(1).replace('.', ',')} cm`;
 const vibrar = (patron: number | number[]) => navigator.vibrate?.(patron);
 
+/** Dónde se marcan las esquinas (R1.9, T2.7). */
+const SUPERFICIES: ReadonlyArray<{ valor: SuperficieTrabajo; nombre: string; ayuda: string }> = [
+  {
+    valor: 'piso',
+    nombre: 'Piso',
+    ayuda: 'Lo más preciso. Apuntá al piso hasta ver el anillo y marcá cada esquina donde se junta con las paredes. Si hay un mueble encima, el anillo igual queda en el piso.',
+  },
+  {
+    valor: 'techo',
+    nombre: 'Techo',
+    ayuda: 'Útil si los muebles tapan las esquinas del piso. El celu casi nunca "ve" un techo liso: la app usa un techo virtual a la altura del techo. Si sabés el alto (medido con cinta), escribilo: mide mejor. Si no, apuntá arriba unos segundos, cerca de una lámpara o moldura, hasta que lo encuentre.',
+  },
+  {
+    valor: 'pared',
+    nombre: 'Pared',
+    ayuda: 'Para ventanas, puertas o cuadros. Apuntá primero a la pared hasta que la reconozca; después todo se mide sobre esa pared.',
+  },
+  {
+    valor: 'auto',
+    nombre: 'Otra superficie',
+    ayuda: 'Mesas, muebles u otras superficies: se mide sobre la superficie donde toques la primera esquina.',
+  },
+];
+
 const MODOS: ModoMedicion[] = ['auto', 'horizontal', '3d'];
 const NOMBRE_MODO: Record<ModoMedicion, string> = {
   auto: 'automático',
@@ -63,6 +91,8 @@ const NOMBRE_MODO: Record<ModoMedicion, string> = {
 /** Monta la pantalla en `raiz`. Devuelve una función que la desmonta (y cierra la sesión AR si quedó abierta). */
 export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): () => void {
   let opciones: OpcionesMedicion = { ...OPCIONES_POR_DEFECTO };
+  /** Lo escrito en "Alto del techo", tal cual, para no borrarlo si hay un error. */
+  let altoTexto = '';
   const cinta = new CintaEncadenada();
   let marcas: Marca[] = [];
   let midiendo = false;
@@ -82,8 +112,40 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
     const tipoAmbiente = h('input', { type: 'radio', name: 'tipo', value: 'ambiente', checked: opciones.tipo === 'ambiente' });
     const tipoObjeto = h('input', { type: 'radio', name: 'tipo', value: 'objeto', checked: opciones.tipo === 'objeto' });
     const rectos = h('input', { type: 'checkbox', checked: opciones.angulosRectos });
+    const radiosSuperficie = SUPERFICIES.map((sup) =>
+      h('input', { type: 'radio', name: 'superficie', value: sup.valor, checked: opciones.superficie === sup.valor }),
+    );
+    const alto = h('input', {
+      type: 'text',
+      inputmode: 'decimal',
+      placeholder: 'ej. 2,60',
+      class: 'alto',
+      value: altoTexto,
+    });
+    const filaAlto = h('label', { class: 'fila-alto' }, 'Alto del techo (opcional): ', alto, ' m');
+    const ayudaSuperficie = h('p', { class: 'ayuda' });
     const empezar = h('button', { class: 'principal' }, 'Empezar a medir');
     const cancelar = h('button', {}, 'Cancelar');
+
+    const elegida = (): SuperficieTrabajo =>
+      SUPERFICIES[radiosSuperficie.findIndex((r) => r.checked)]?.valor ?? 'piso';
+    const refrescar = () => {
+      const sup = elegida();
+      ayudaSuperficie.textContent = SUPERFICIES.find((x) => x.valor === sup)!.ayuda;
+      filaAlto.style.display = sup === 'techo' ? 'block' : 'none';
+    };
+    radiosSuperficie.forEach((r) => r.addEventListener('change', refrescar));
+    // Al cambiar habitación/objeto se sugiere dónde medir (el usuario lo puede cambiar).
+    for (const [radio, tipo] of [
+      [tipoAmbiente, 'ambiente'],
+      [tipoObjeto, 'objeto'],
+    ] as const) {
+      radio.addEventListener('change', () => {
+        const sugerida = superficiePorDefecto(tipo);
+        radiosSuperficie.forEach((r) => (r.checked = r.value === sugerida));
+        refrescar();
+      });
+    }
 
     pantalla.replaceChildren(
       h('h2', {}, '¿Qué vas a medir?'),
@@ -93,6 +155,14 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
         h('label', { class: 'opcion' }, tipoAmbiente, ' Habitación'),
         h('label', { class: 'opcion' }, tipoObjeto, ' Objeto (mesa, placard…)'),
       ),
+      h('h3', {}, '¿Dónde vas a marcar las esquinas?'),
+      h(
+        'div',
+        { class: 'opciones-tipo superficies' },
+        ...SUPERFICIES.map((sup, i) => h('label', { class: 'opcion' }, radiosSuperficie[i], ` ${sup.nombre}`)),
+      ),
+      ayudaSuperficie,
+      filaAlto,
       h('label', { class: 'interruptor' }, rectos, ' Todos los ángulos son rectos'),
       h(
         'p',
@@ -103,16 +173,29 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
       h(
         'p',
         { class: 'ayuda' },
-        'Cómo medir: apuntá al piso y mové el celu despacio hasta ver el anillo. Tocá Marcar en cada esquina, en orden, ' +
+        'Cómo medir: mové el celu despacio hasta ver el anillo. Tocá Marcar en cada esquina, en orden, ' +
           'y al final Marcar cerca de la primera (o Cerrar).',
       ),
       error && h('p', { class: 'error' }, error),
       h('div', { class: 'botones' }, cancelar, empezar),
     );
+    refrescar();
 
     cancelar.addEventListener('click', () => o.alCancelar());
     empezar.addEventListener('click', () => {
-      opciones = { tipo: tipoObjeto.checked ? 'objeto' : 'ambiente', angulosRectos: rectos.checked };
+      const superficie = elegida();
+      altoTexto = alto.value;
+      const leido = superficie === 'techo' ? leerAltoTecho(alto.value) : ({ ok: true, alto: null } as const);
+      opciones = {
+        tipo: tipoObjeto.checked ? 'objeto' : 'ambiente',
+        angulosRectos: rectos.checked,
+        superficie,
+        altoTecho: leido.ok ? leido.alto : null,
+      };
+      if (!leido.ok) {
+        pasoAntes(leido.motivo);
+        return;
+      }
       void pasoMidiendo();
     });
   }
@@ -120,12 +203,17 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
   // ------------------------------------------------------------ 2. Midiendo (R1.1–R1.8)
   async function pasoMidiendo() {
     cinta.reiniciar();
+    cinta.cambiarModo(modoCinta(opciones.superficie));
     liberarMarcas();
+    // Plano virtual (R1.9): la sesión real lo usa; la simulada no tiene estos extras.
+    o.sesion.superficieTrabajo?.(opciones.superficie);
+    o.sesion.altoTecho?.(opciones.superficie === 'techo' ? opciones.altoTecho : null);
     const el = {
       calidad: h('b', {}, '–'),
       piso: h('span', {}, 'buscando…'),
       consejo: h('div', { class: 'consejo' }),
       aviso: h('div', { class: 'aviso' }),
+      trabajo: h('div', { class: 'trabajo' }),
       tramos: h('div', {}, 'Tocá Marcar en la primera esquina.'),
       resumen: h('div', { class: 'resumen' }),
       enVivo: h('div', { class: 'en-vivo' }),
@@ -138,14 +226,16 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
       terminar: h('button', { class: 'principal' }, 'Terminar'),
     };
     const que = opciones.tipo === 'objeto' ? 'objeto' : 'habitación';
+    const donde = SUPERFICIES.find((x) => x.valor === opciones.superficie)!.nombre.toLowerCase();
     const overlay = h(
       'div',
       { class: `overlay${o.simulada ? ' simulado' : ''}` },
       h(
         'div',
         { class: 'panel' },
-        h('div', {}, `Midiendo ${que}`, opciones.angulosRectos ? ' · ángulos rectos' : '', ' · Calidad: ', el.calidad, ' · Piso: ', el.piso),
-        h('div', {}, el.modo, ' ', o.sesion.imanEsquinas ? el.iman : null),
+        h('div', {}, `Midiendo ${que} en: ${donde}`, opciones.angulosRectos ? ' · ángulos rectos' : '', ' · Calidad: ', el.calidad, ' · Piso: ', el.piso),
+        h('div', {}, opciones.superficie === 'auto' ? el.modo : null, ' ', o.sesion.imanEsquinas && opciones.superficie !== 'pared' ? el.iman : null),
+        el.trabajo,
         el.consejo,
         el.aviso,
         el.tramos,
@@ -207,12 +297,17 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
       el.calidad.textContent = calidad;
       el.calidad.className = calidad;
       el.piso.textContent = o.sesion.alturaPiso() === null ? 'buscando…' : 'detectado';
+      const est = o.sesion.estadoTrabajo?.() ?? null;
+      const falta = est && !est.listo ? textoTrabajo(est) : null;
+      el.trabajo.textContent = est ? (textoTrabajo(est) ?? '') : '';
       el.consejo.textContent =
-        calidad === 'buena'
+        calidad === 'buena' || falta
           ? ''
           : p
             ? 'Mové despacio y apuntá más de frente, a menos de 3 m.'
-            : 'Apuntá al piso y mové el celu despacio de lado a lado.';
+            : opciones.superficie === 'techo'
+              ? 'Apuntá al techo, no tan de costado.'
+              : 'Apuntá al piso y mové el celu despacio de lado a lado.';
       const desde = cinta.inicioEnVivo();
       el.enVivo.textContent =
         desde && p
@@ -226,7 +321,10 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
       const m = tomarMarca(o.sesion);
       if (!m) {
         vibrar([60, 40, 60]);
-        el.consejo.textContent = 'Todavía no hay superficie: apuntá al piso y mové el celu despacio.';
+        const est = o.sesion.estadoTrabajo?.() ?? null;
+        el.consejo.textContent =
+          (est && !est.listo ? textoTrabajo(est) : null) ??
+          'Todavía no hay superficie donde marcar: mové el celu despacio hasta ver el anillo.';
         return;
       }
       const r = cinta.marcar(m.posicion(), m.normal());

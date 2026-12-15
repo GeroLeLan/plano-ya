@@ -43,6 +43,10 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 - Etiqueta `⌀ 18 cm · a X m` al lado del anillo, punto central, anillo dibujado en el punto que se marca, memoria de paredes, esquinas candidatas y pegado con histéresis, botón para apagar el imán. Ver design.md, "Retícula de referencia e imán de esquinas".
 - Hecho cuando: tests de `esquinas.ts` (rincón a 90° y a 100°, paralelas sin esquina, cruce lejano ignorado, pegado a 10 cm y no a 14 cm, histéresis, reset, imán apagado o sin paredes); ver la lista completa en design.md, test de la proyección de la etiqueta a la pantalla, y prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.7, R1.8, NF1 · Modelo: Opus
 
+**T1.12 Plano virtual: piso, techo o pared** · Depende de: T1.11 · Toca: `src/ar/webxr/**`
+- `SuperficieTrabajo`, corte del rayo del centro con el plano elegido, estimador de la altura del techo, pared fija, extras `superficieTrabajo`, `altoTecho`, `estadoTrabajo`; selector en la página de prueba. Ver design.md, "Elegir piso, techo o pared".
+- Hecho cuando: tests con cuadros falsos (rayo contra piso y techo virtuales sin hit-test, techo por alto escrito, por plano hacia abajo y por puntos sueltos con ruido y una pared, pared fija, rayo paralelo o hacia atrás sin punto, normal/orientación de cada plano) + prueba manual en un Android real. Req: R1.5, R1.9, NF1 · Modelo: Opus
+
 ## Lote 2: Integración (depende del lote 1)
 **T2.1 Pantalla de medición** · Toca: `src/ui/scan/**` · Usa T1.1, T1.3/T1.4, T1.8. Req: R1.*, R3.1, R3.4
 - Incluye: antes de medir, elegir Habitación/Objeto y "Todos los ángulos son rectos"; al terminar, preguntar el nombre (design.md, "Antes y después de medir").
@@ -52,6 +56,8 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 **Integración del lote 2** · Lo hace el orquestador junto con T2.1/T2.3 · Toca: `src/main.ts`, `index.html`
 - Rutas entre pantallas (`#/` lista, `#/p/<id>` plano, `#/p/<id>/medir` medición) y guardado en IndexedDB. Con `?simulado` en la URL la medición usa la FakeArSession, para probar el recorrido en la compu (regla 6).
 **T2.4 Export PDF/PNG/JSON** · Toca: `src/export/**` · Usa T1.5. Req: R4.2, R4.3
+**T2.7 Elegir piso, techo o pared al medir** · Depende de: T1.12 · Toca: `src/ui/scan/**`
+- Antes de medir: Piso / Techo / Pared / Otra superficie (Piso por defecto en habitación, Otra en objeto) y, con Techo, el alto opcional. Midiendo: de dónde salió la altura del techo y qué hacer si falta. Req: R1.9
 **T2.6 Cargar medidas a mano** · Depende de: T2.1, T2.3 · Toca: `src/ui/manual/**` (nuevo), `src/main.ts` (ruta `#/p/<id>/a-mano`), `src/ui/projects/PantallaPlano.ts` (solo el botón "Cargar a mano"). Ver design.md, "Cargar medidas a mano".
 - Hecho cuando: tests de `contorno.ts` (rectángulo, L pared por pared con un giro a la izquierda, chanfle a 135°, números con coma, cierre que no da por 3 cm se reparte y la primera esquina no se mueve, cierre que no da por 50 cm se rechaza, contorno que se cruza, menos de 3 paredes, largos y ángulos fuera de rango, `angulosRectos` solo con todo a 90°) y recorrido en la compu con `npm run dev`. Req: R3.5, R2.2, R3.1, R4.4 · Modelo: Sonnet
 **T2.5 PWA offline** · Toca: `public/manifest.webmanifest`, `src/sw.ts`. Req: NF2

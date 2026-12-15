@@ -153,9 +153,30 @@ Contrato: `ArSession.marcarPunto()` sigue devolviendo un `Punto3` suelto. Las an
 
 Contrato: no cambia. `marcarPunto()` devuelve el punto ya pegado. El imán (`imanEsquinas(si)`) y `estadoReticula()` son extras de `WebXrArSession`, como `superficieActual`.
 
+## Elegir piso, techo o pared: plano virtual (R1.9, T1.12, T2.7)
+**Por qué fallaba el techo (prueba de Rori, 2026-12-15):** ARCore detecta superficies por su textura. Un techo liso casi nunca aparece como plano, así que el anillo no sale o cae en puntos sueltos sin normal. En modo automático eso pasa a "3D libre", que después no se puede guardar como figura; o el rayo pega en una pared y se mide sobre la pared.
+
+**Idea:** si el usuario dice en qué plano marca, no hace falta que ARCore lo vea. Alcanza con conocer el plano (su altura, o la recta de la pared) y cortar en cada cuadro el **rayo del centro de la pantalla** (posición del visor, dirección −Z de su orientación, el mismo rayo del hit-test) con ese plano: `t = n·(q − o) / n·dir`, válido si `0 < t ≤ 8 m` y el rayo no es casi paralelo. Es geometría con la pose del celu, que ARCore sigue bien aunque la superficie no tenga textura. Lo que se cruce (muebles, lámparas, paredes) se ignora.
+
+`SuperficieTrabajo = 'auto' | 'piso' | 'techo' | 'pared'`:
+- **auto** (Otra superficie): todo como antes (hit-test, plano de medición según la primera marca, R1.5).
+- **piso:** plano `y = alturaPiso` (el `EstimadorPiso` de siempre). Hasta tenerla no hay punto y se pide apuntar al piso.
+- **techo:** plano `y = alturaTecho`, que sale de:
+  1. el alto que escribe el usuario (`altoTecho`), sumado a la altura del piso (hace falta el piso: se pide apuntar al piso primero); si no,
+  2. impactos de planos horizontales mirando hacia abajo (techo detectado, raro pero el mejor dato): con 5 o más se usa su promedio; si no,
+  3. impactos de puntos sueltos a más de 30 cm por encima del celu: franjas de 2 cm; se toma la franja que, sumada a sus dos vecinas, junta más impactos (mínimo 15) y la altura es la mediana de esos impactos. Una pared da puntos repartidos en toda la altura; el techo los concentra en una franja. Para no inventar un techo con el celu quieto (cada cuadro da el mismo punto), un punto nuevo cuenta solo si está a más de 5 cm del anterior que contó, y los de la franja ganadora tienen que abarcar al menos 30 cm en planta (revisor del PR 23).
+  Mientras no hay altura no hay punto y se pide "apuntá al techo unos segundos, mejor cerca de una lámpara o moldura, o escribí la altura".
+- **pared:** la primera vez que el impacto crudo cae en un plano vertical se fija esa pared (normal horizontal y un punto, de la memoria de paredes de T1.11). Desde ahí se corta el rayo con su plano.
+
+Con piso/techo/pared el punto cortado pasa por el estabilizador y el imán de esquinas (piso y techo cuentan como horizontales). La orientación del punto es la del plano (normal arriba en el piso, abajo en el techo, la de la pared), así las anclas y la cinta lo tratan igual. La cinta mide en planta con piso o techo (`cambiarModo('horizontal')`) y sobre la pared con pared. Calidad: mala si el rayo pega a más de 4 m o de costado (más de 70° con la normal), como con el hit-test.
+
+**Precisión (importante para el techo):** si la altura del plano tiene un error `dh` y el celu está a `H` del plano, todo lo marcado queda escalado alrededor del celu por `(H + dh) / H`: el error relativo de cada largo es `dh / H`. Con el celu a 1,1 m del techo, 1 cm de error en la altura es ≈ 0,9 % (≈ 3,6 cm en una pared de 4 m). El piso se estima con muchos impactos de plano (milímetros); el techo por puntos sueltos puede errar 1–3 cm. Por eso: **escribir el alto del techo medido con cinta es lo más preciso**, y se muestra de dónde salió la altura (escrita, techo detectado o estimada). Medir en el piso sigue siendo lo más exacto cuando las esquinas se ven.
+
+Contrato: no cambia. `superficieTrabajo(s)`, `altoTecho(m | null)` y `estadoTrabajo()` son extras de `WebXrArSession`, como el imán. `FakeArSession` no los necesita (la pantalla los llama solo si existen).
+
 ## Riesgos
 - Precisión del hit-test (aprox. 1–5 %) y deriva al alejarse: mitigar con lados cortos, ortogonalizar esquinas casi rectas, corrección manual.
-- Pisos sin textura o poca luz: aviso de calidad. Techos lisos y blancos casi nunca se detectan como plano: medir el contorno en el piso (misma planta) o usar puntos sueltos con modo Horizontal.
+- Pisos sin textura o poca luz: aviso de calidad. Techos lisos y blancos casi nunca se detectan como plano: elegir Techo (plano virtual, R1.9), mejor escribiendo el alto.
 - Deriva del seguimiento al caminar: anclas por marca y error de cierre (ver arriba).
 - Compatibilidad: solo celulares Android con ARCore y Chrome. Mostrar mensaje claro en iPhone/escritorio.
 

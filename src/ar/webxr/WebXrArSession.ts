@@ -5,7 +5,8 @@
 // inyectan con valores por defecto reales, así los tests corren en Node con fakes.
 import type { ArSession, CalidadSeguimiento, Punto3 } from '../ArSession';
 import { RegistroAnclas, type PuntoAnclado } from './anclas';
-import { ProcesadorCuadros, type ResultadoCuadro } from './procesador';
+import type { SuperficieTrabajo } from './plano-virtual';
+import { ProcesadorCuadros, type EstadoTrabajo, type ResultadoCuadro } from './procesador';
 import { Lineas, segmentosDe, verticesSegmentos } from './lineas';
 import { anilloEnPantalla, type EstadoReticula } from './pantalla';
 import { DIAMETRO_ANILLO, RADIO_EXTERNO, Reticula } from './reticula';
@@ -136,6 +137,8 @@ export class WebXrArSession implements ArSession {
   private estado: EstadoReticula | null = null;
   /** Se recuerda entre sesiones: lo elige el usuario (T1.11, R1.8). */
   private imanActivo = true;
+  private trabajo: SuperficieTrabajo = 'auto';
+  private alto: number | null = null;
 
   constructor(opciones: OpcionesWebXr = {}) {
     this.entorno = opciones.entorno ?? entornoDelNavegador();
@@ -204,6 +207,8 @@ export class WebXrArSession implements ArSession {
         idCuadro: 0,
       };
       activa.procesador.iman.activo = this.imanActivo;
+      activa.procesador.superficieTrabajo(this.trabajo);
+      activa.procesador.altoTecho(this.alto);
       this.activa = activa;
       // Si el sistema pierde la referencia y reacomoda el origen (R1.6).
       (espacio as XrEspacioReferencia).addEventListener?.('reset', () => this.reinicio(activa));
@@ -274,6 +279,29 @@ export class WebXrArSession implements ArSession {
    */
   estadoReticula(): EstadoReticula | null {
     return this.estado ? { ...this.estado } : null;
+  }
+
+  // --- Piso, techo o pared: plano virtual (T1.12, R1.9, extras fuera del contrato) ---
+
+  /**
+   * Dónde va a marcar el usuario. Con piso, techo o pared la retícula es el corte
+   * del rayo del centro con ese plano, aunque ARCore no lo vea. 'auto' = como antes.
+   * Se puede llamar antes de iniciar.
+   */
+  superficieTrabajo(s: SuperficieTrabajo): void {
+    this.trabajo = s;
+    this.activa?.procesador.superficieTrabajo(s);
+  }
+
+  /** Alto del techo medido con cinta (m sobre el piso), o null para que lo estime. */
+  altoTecho(m: number | null): void {
+    this.alto = m;
+    this.activa?.procesador.altoTecho(m);
+  }
+
+  /** Qué se sabe del plano elegido (altura del techo y de dónde salió, pared fijada…), o null sin sesión. */
+  estadoTrabajo(): EstadoTrabajo | null {
+    return this.activa?.procesador.estadoTrabajo() ?? null;
   }
 
   // --- Feedback visual (extra de WebXR, fuera del contrato ArSession) ---

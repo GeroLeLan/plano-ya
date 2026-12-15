@@ -392,3 +392,18 @@ describe('WebXrArSession: retícula de referencia e imán de esquinas (T1.11, R1
     expect(ar.estadoReticula()).toBeNull();
   });
 });
+
+describe('WebXrArSession: piso, techo o pared (T1.12, R1.9)', () => {
+  it('la superficie y el alto elegidos antes de iniciar se aplican al empezar', async () => {
+    const { ar, sesion, overlay } = armar();
+    ar.superficieTrabajo('techo');
+    ar.altoTecho(2.5);
+    expect(ar.estadoTrabajo()).toBeNull(); // sin sesión
+    await ar.iniciar(overlay);
+    // Mirando al piso (sin rotar, el fake apunta a −Z: le damos impactos de piso).
+    for (let i = 0; i < 6; i++) sesion.entregar(i * 16, cuadro(poseVisor(), pose({ x: 0, y: 0, z: -1 })));
+    expect(ar.estadoTrabajo()).toMatchObject({ superficie: 'techo', techo: 2.5, origenTecho: 'escrito', listo: true });
+    ar.superficieTrabajo('auto');
+    expect(ar.estadoTrabajo()).toMatchObject({ superficie: 'auto', listo: true });
+  });
+});

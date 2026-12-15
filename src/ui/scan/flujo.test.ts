@@ -8,7 +8,16 @@ import { area } from '../../core/geometry';
 import { crearAmbiente, crearProyecto, esquinasCorregidas } from '../../core/model/operaciones';
 import type { Proyecto, Punto2 } from '../../core/model/types';
 import { esquinasEnPlano } from '../../core/plano';
-import { armarFigura, avisoAngulos, contornoParaGuardar, SUGERENCIAS } from './flujo';
+import {
+  armarFigura,
+  avisoAngulos,
+  contornoParaGuardar,
+  leerAltoTecho,
+  modoCinta,
+  OPCIONES_POR_DEFECTO,
+  SUGERENCIAS,
+  superficiePorDefecto,
+} from './flujo';
 import { FORMAS_SIMULADAS, sesionSimulada, tomarMarca } from './sesion';
 
 const piso = (x: number, z: number, y = -1.4): Punto3 => ({ x, y, z });
@@ -204,5 +213,46 @@ describe('sesión simulada (CLAUDE.md regla 6: probar sin celular)', () => {
     await s.terminar();
     await s.iniciar(overlay);
     expect(s.marcarPunto()).toEqual({ x: 0, y: 0, z: 0 });
+  });
+});
+
+describe('piso, techo o pared (R1.9, T2.7)', () => {
+  it('una habitación se mide en el piso por defecto; un objeto, sobre su superficie', () => {
+    expect(OPCIONES_POR_DEFECTO.superficie).toBe('piso');
+    expect(superficiePorDefecto('ambiente')).toBe('piso');
+    expect(superficiePorDefecto('objeto')).toBe('auto');
+  });
+
+  it('piso y techo se miden en planta; pared y otra superficie, según la primera marca', () => {
+    expect(modoCinta('piso')).toBe('horizontal');
+    expect(modoCinta('techo')).toBe('horizontal');
+    expect(modoCinta('pared')).toBe('auto');
+    expect(modoCinta('auto')).toBe('auto');
+  });
+
+  it('un contorno marcado en el techo se guarda en planta, igual que el del piso', () => {
+    const techo = [
+      { x: 0, y: 2.6, z: 0 },
+      { x: 4, y: 2.6, z: 0 },
+      { x: 4, y: 2.6, z: 3 },
+      { x: 0, y: 2.6, z: 3 },
+    ];
+    expect(contornoParaGuardar(techo, { tipo: 'horizontal' }, true)).toEqual({
+      ok: true,
+      esquinas: [
+        { x: 0, y: 0 },
+        { x: 4, y: 0 },
+        { x: 4, y: 3 },
+        { x: 0, y: 3 },
+      ],
+    });
+  });
+
+  it('lee el alto del techo con coma o punto; vacío es "que lo estime"', () => {
+    expect(leerAltoTecho('2,60')).toEqual({ ok: true, alto: 2.6 });
+    expect(leerAltoTecho(' 2.45 m ')).toEqual({ ok: true, alto: 2.45 });
+    expect(leerAltoTecho('')).toEqual({ ok: true, alto: null });
+    expect(leerAltoTecho('260')).toMatchObject({ ok: false });
+    expect(leerAltoTecho('abc')).toMatchObject({ ok: false });
   });
 });
