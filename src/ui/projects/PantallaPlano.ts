@@ -38,6 +38,8 @@ export interface OpcionesPantallaPlano {
 const TOLERANCIA_TOQUE = 0.15;
 /** Menos de esto (px de pantalla) no cuenta como arrastre: es un toque para seleccionar. */
 const UMBRAL_ARRASTRE = 6;
+/** Menos de esto (radianes) con dos dedos tampoco cuenta como giro. */
+const UMBRAL_GIRO = (2 * Math.PI) / 180;
 
 function boton(texto: string, clase = ''): HTMLButtonElement {
   const b = document.createElement('button');
@@ -284,8 +286,12 @@ export function montarPlano(raiz: HTMLElement, o: OpcionesPantallaPlano): () => 
       const a1 = dedos.get(a)!;
       const b1 = dedos.get(b)!;
       giro = giroDedos(a0, b0, a1, b1);
-      dx = ((a1.x + b1.x) / 2 - (a0.x + b0.x) / 2) / zoom / ESCALA_SVG;
-      dy = ((a1.y + b1.y) / 2 - (a0.y + b0.y) / 2) / zoom / ESCALA_SVG;
+      const mx = (a1.x + b1.x) / 2 - (a0.x + b0.x) / 2;
+      const my = (a1.y + b1.y) / 2 - (a0.y + b0.y) / 2;
+      // Apoyar dos dedos sin moverlos no cuenta: ni corrimiento ni giro chico (≈ 2°).
+      if (!arrastre.movido && Math.hypot(mx, my) < UMBRAL_ARRASTRE && Math.abs(giro) < UMBRAL_GIRO) return;
+      dx = mx / zoom / ESCALA_SVG;
+      dy = my / zoom / ESCALA_SVG;
     } else if (ids.length === 1) {
       const p0 = arrastre.dedos0.get(ids[0])!;
       const p1 = dedos.get(ids[0])!;
@@ -319,7 +325,10 @@ export function montarPlano(raiz: HTMLElement, o: OpcionesPantallaPlano): () => 
   lienzo.addEventListener('pointerup', levantar);
   lienzo.addEventListener('pointercancel', levantar);
 
-  const alCambiarTamano = () => dibujar(true);
+  // En Chrome de Android esconder la barra de direcciones dispara resize: no reencuadrar en medio de un gesto.
+  const alCambiarTamano = () => {
+    if (dedos.size === 0) dibujar(true);
+  };
   window.addEventListener('resize', alCambiarTamano);
 
   refrescar(true);

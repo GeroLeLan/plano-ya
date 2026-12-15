@@ -277,10 +277,19 @@ export function montarMedicion(raiz: HTMLElement, o: OpcionesPantallaMedicion): 
   }
 
   // ------------------------------------------------------------ 3. Después: nombre (R3.1)
+  let terminando = false;
   async function pasoDespues() {
-    if (midiendo) {
-      midiendo = false;
-      await o.sesion.terminar(); // borra las anclas
+    if (terminando) return; // doble toque en Terminar
+    terminando = true;
+    try {
+      if (midiendo) {
+        midiendo = false;
+        await o.sesion.terminar(); // borra las anclas
+      }
+    } catch {
+      // Si la sesión ya se cerró sola (botón atrás) no importa: las marcas ya están en la cinta.
+    } finally {
+      terminando = false;
     }
     const puntos = [...cinta.puntos];
     marcas = [];

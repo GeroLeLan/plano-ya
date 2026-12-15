@@ -40,7 +40,12 @@ function error(texto: string) {
   app.replaceChildren(p, volver);
 }
 
+/** Cada navegación tiene un número: si llega otra mientras se carga, la vieja no monta nada. */
+let navegacion = 0;
+
 async function mostrar() {
+  const esta = ++navegacion;
+  const vigente = () => esta === navegacion;
   desmontar();
   desmontar = () => undefined;
   const [, id, accion] = /^#\/p\/([^/]+)(?:\/(medir))?$/.exec(location.hash) ?? [];
@@ -48,6 +53,7 @@ async function mostrar() {
   if (!id) {
     const motivo = await sinAr;
     const proyectos = await almacen.listar();
+    if (!vigente()) return;
     desmontar = montarLista(app, {
       proyectos,
       aviso: motivo ?? undefined,
@@ -61,6 +67,7 @@ async function mostrar() {
   }
 
   const proyecto = await almacen.leer(decodeURIComponent(id));
+  if (!vigente()) return;
   if (!proyecto) return error('No se encontró el proyecto.');
 
   if (accion === 'medir') {
@@ -84,6 +91,7 @@ async function mostrar() {
   }
 
   const motivo = await sinAr;
+  if (!vigente()) return;
   desmontar = montarPlano(app, {
     proyecto,
     guardar: (p) => almacen.guardar(p),
