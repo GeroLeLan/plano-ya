@@ -39,6 +39,10 @@ Formato de cada tarea: **Depende de** · **Toca** (solo esos archivos) · **Hech
 - Anclas por marca, aviso de reinicio de referencia, plano de medición por superficie (horizontal, pared, 3D) con modo forzable, hit-test de puntos sueltos como respaldo, marcas visibles y error de cierre en la página de prueba. Ver design.md, "Precisión: anclas y plano de medición".
 - Hecho cuando: tests con cuadros/anclas falsas (anclas que se mueven, reset, plano de pared y 3D) + prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.5, R1.6, R3.3, NF1
 
+**T1.11 Retícula de referencia e imán de esquinas** · Depende de: T1.7 · Toca: `src/ar/webxr/**`
+- Etiqueta `⌀ 18 cm · a X m` al lado del anillo, punto central, anillo dibujado en el punto que se marca, memoria de paredes, esquinas candidatas y pegado con histéresis, botón para apagar el imán. Ver design.md, "Retícula de referencia e imán de esquinas".
+- Hecho cuando: tests de `esquinas.ts` (rincón a 90° y a 100°, paralelas sin esquina, cruce lejano ignorado, pegado a 10 cm y no a 14 cm, histéresis, reset, imán apagado o sin paredes); ver la lista completa en design.md, test de la proyección de la etiqueta a la pantalla, y prueba manual en un Android real (checklist en el PR). Req: R1.2, R1.7, R1.8, NF1 · Modelo: Opus
+
 ## Lote 2: Integración (depende del lote 1)
 **T2.1 Pantalla de medición** · Toca: `src/ui/scan/**` · Usa T1.1, T1.3/T1.4, T1.8. Req: R1.*, R3.1, R3.4
 - Incluye: antes de medir, elegir Habitación/Objeto y "Todos los ángulos son rectos"; al terminar, preguntar el nombre (design.md, "Antes y después de medir").

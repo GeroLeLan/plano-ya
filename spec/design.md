@@ -1,4 +1,4 @@
-# Diseño (v0.5)
+# Diseño (v0.6)
 
 > Decisión D1 tomada (2026-12-11): **v1 = página web con WebXR para Chrome de Android.** iPhone con LiDAR queda como posible v2 (ver "Alternativas descartadas").
 
@@ -105,6 +105,36 @@ Por qué se pierde la referencia: una marca guardada como número (x, y, z) qued
 5. **Marcas visibles y error de cierre.** Cada marca anclada se dibuja como un anillo, así se ve si quedó en su lugar. Al cerrar por cercanía, la distancia (en el plano) entre el toque y la primera marca es el *error de cierre*: un termómetro de la deriva acumulada.
 
 Contrato: `ArSession.marcarPunto()` sigue devolviendo un `Punto3` suelto. Las anclas, la superficie del punto y el aviso de reinicio son extras de `WebXrArSession` (como `mostrarLineas`). Al integrar en T2.1 hay que decidir con Rori si suben al contrato (y a `FakeArSession`).
+
+## Retícula de referencia e imán de esquinas (R1.7, R1.8, T1.11)
+
+### Medida al lado del anillo y punto central (R1.7)
+- El anillo mide siempre lo mismo en el mundo real: **18 cm de diámetro exterior** (14 cm el interior). Como se dibuja apoyado en la superficie, se ve más chico cuanto más lejos está. Por eso sirve de regla: si al lado de una baldosa de 30 cm el anillo no se ve como algo más de la mitad, el hit-test está poniendo el punto a otra profundidad.
+- Al lado del anillo, en el overlay, se muestra `⌀ 18 cm · a 1,4 m` (diámetro y distancia del celu al punto). La etiqueta se ubica proyectando a la pantalla el centro del anillo y el punto a 9 cm de él hacia la derecha de la cámara (matriz de proyección × vista); la distancia entre los dos es el radio en pantalla y la etiqueta va justo a la derecha y se oculta si el punto queda atrás de la cámara o fuera de la pantalla. Se hace con HTML en el overlay y no con texto en WebGL: dibujar letras en WebGL directo exige una textura de fuente, mucho código para una etiqueta.
+- Punto central: un disco de 1 cm de diámetro, del mismo color que el anillo.
+- **Lo que se ve es lo que se marca:** el anillo y su punto se dibujan en el punto que devuelve `marcarPunto()` (estabilizado, pegado al piso o a la esquina), no en el impacto crudo de ese cuadro. Con el celu quieto es la mediana de 400 ms; moviéndolo es el último impacto, así que no se atrasa. La orientación sigue siendo la de la superficie apuntada.
+
+### Imán de esquinas (R1.8)
+**Qué ofrece WebXR en Chrome de Android y por qué no se usa cada cosa:**
+| Opción | Estado | Por qué no alcanza sola |
+|--------|--------|-------------------------|
+| `plane-detection` (`frame.detectedPlanes`) | Borrador, fue detrás de un flag en Chrome; no se puede contar con él | Además los bordes de los polígonos de ARCore no llegan a la pared: no marcan la esquina |
+| `depth-sensing` | Disponible en equipos con ARCore Depth | Mapa de profundidad chico (≈160×90) y ruidoso justo en los bordes y rincones |
+| Hit-test contra planos | Ya lo usamos; ARCore detecta paredes (planos verticales) si tienen algo de textura | Una pared lisa y blanca a veces no se detecta |
+
+**Decisión:** usar solo lo que ya tenemos, el hit-test, de otra manera. Un rincón real es el cruce de tres planos: el piso (o el techo) y dos paredes. Medir en el medio de una pared es más preciso que apuntar al rincón (en el rincón el hit-test duda entre dos planos y suele haber zócalos o muebles). Entonces:
+1. **Memoria de paredes.** Cada vez que el impacto **crudo** de un cuadro cae en un plano vertical (`superficie = 'vertical'`), se lo suma a una pared. Una pared se guarda como una recta en planta (XZ): normal `n` (la normal del impacto proyectada a XZ y normalizada) y `d = n·p`. Como ARCore no garantiza el signo de la normal, se compara como recta: dos rectas son la misma pared si el ángulo entre ellas, módulo 180°, es menor a 5° y el punto nuevo está a menos de 3 cm de la recta guardada (antes de comparar se da vuelta `n` si apunta al revés). Al sumar un impacto se actualizan `n` y un punto de la recta con una media móvil, y `d` se recalcula a partir de los dos (peso 1/k con k = muestras, tope 30, así pesa lo reciente). Cada pared guarda además el tramo visto: mínimo y máximo de la posición a lo largo de la recta. Hasta 12 paredes; si hace falta lugar se descarta la que hace más tiempo que no se ve. Un `reset` del espacio las borra (R1.6). Los ajustes chicos del mapa de ARCore no se siguen (no hay anclas por pared): por eso solo se recuerda lo visto en la sesión y pesa lo reciente.
+2. **Esquinas candidatas.** Para cada par de paredes cuyas rectas forman un ángulo de **45° a 135°** (o sea, rectas a 45° o más entre sí), el cruce de las dos rectas en planta es la esquina. El error del cruce crece como 1/sen(ángulo), por eso no se aceptan ángulos más cerrados; los rincones raros se marcan a mano. Se ignora el cruce si cae a más de **3 m** del tramo visto de alguna de las dos paredes (dos paredes que se cruzarían lejos, en otra habitación). Así, apuntar al medio de una pared de 4 m alcanza para su esquina a 2 m.
+3. **Pegado.** Orden en cada cuadro: estabilizador → pegado al piso (`TOLERANCIA_PISO`) → pegado a la esquina. Si el punto apuntado está en una superficie horizontal (piso o techo) y a menos de **12 cm** en planta de una esquina candidata, se elige la más cercana y el punto pasa a ser la esquina, a la altura (`y`) del punto ya pegado al piso. La esquina pegada se identifica por su par de paredes y se recalcula en cada cuadro (las rectas se van ajustando). Se suelta cuando el punto apuntado **antes de pegar** queda a más de 15 cm de esa esquina, deja de ser horizontal o una de las dos paredes se borra (histéresis, así no titila en el borde). Mientras está pegado, la retícula cambia de color (violeta), la etiqueta dice `esquina` y el celu vibra una vez al pegarse.
+4. **Un solo punto.** El punto pegado es el que usan `marcarPunto()`, `marcarAnclado()`, la línea en vivo y el anillo. No hay forma de marcar "el de abajo".
+5. **Precisión esperada.** ARCore ubica cada pared con unos 2–5 cm de error y los zócalos la corren un poco, así que la esquina pegada puede errar unos centímetros. Ayuda sobre todo cuando el rincón está tapado o el hit-test duda. Por eso es **apagable**: botón "Imán de esquinas: sí/no" en la página de prueba (encendido por defecto). Si está apagado o no hay dos paredes, todo funciona como antes.
+6. **Sin celu:** la memoria de paredes y el cálculo de esquinas son lógica pura (`src/ar/webxr/esquinas.ts`) con tests de paredes falsas: rincón a 90° y a 100°, paredes paralelas (no hay esquina), pared vista desde los dos lados (normales opuestas = una sola pared), pared de 4 m apuntada en el medio (pega en la esquina a 2 m), cruce a más de 3 m del tramo (se ignora), pegado a 10 cm y no a 14 cm, histéresis (pegada sigue a 14 cm, se suelta a 16 cm), reset, imán apagado o sin paredes (el punto no cambia), tope de 12 paredes.
+
+**Dibujo del anillo:** la matriz del impacto (`matrizImpacto`) conserva su orientación (la de la superficie; en un punto suelto, la que da el navegador) y se le reemplaza la traslación por el punto final. Si el celu se mueve rápido, el anillo y la superficie real pueden diferir un instante: es aceptable.
+
+**Etiqueta:** una función pura `proyectarAPantalla(proyeccion, vista, punto)` devuelve la posición en la pantalla (0–1 en x e y, y hacia abajo) o null si el punto queda atrás de la cámara o afuera. Se usa la primera vista (en Chrome de Android hay una sola). `WebXrArSession` no toca el DOM: expone `estadoReticula()` con la posición en pantalla del centro del anillo y su radio en pantalla, el diámetro, la distancia y si está pegado a una esquina, y la página ubica el elemento HTML en su `onReticula`.
+
+Contrato: no cambia. `marcarPunto()` devuelve el punto ya pegado. El imán (`imanEsquinas(si)`) y `estadoReticula()` son extras de `WebXrArSession`, como `superficieActual`.
 
 ## Riesgos
 - Precisión del hit-test (aprox. 1–5 %) y deriva al alejarse: mitigar con lados cortos, ortogonalizar esquinas casi rectas, corrección manual.

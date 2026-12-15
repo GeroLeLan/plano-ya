@@ -19,9 +19,9 @@
 
 | Modelo | Para qué | Tareas |
 |--------|----------|--------|
-| **Opus** | Lo complejo o con mucha incertidumbre | T1.1 geometría, T1.4 WebXR, lote 2 (integración), orquestador |
-| **Sonnet** | Lo mecánico, con contratos y tests claros | T1.2 modelo, T1.3 AR simulada, T1.5 plano SVG, T1.6 guardado, revisor |
-| **Haiku** | Lo mínimo | Renombres, docs, chequeos rápidos |
+| **Opus** | Lo complejo o con mucha incertidumbre | T1.1 geometría, T1.4 y T1.7 WebXR, T1.9 plano armable, T1.11 retícula e imán, lote 2 (integración), orquestador |
+| **Sonnet** | Lo mecánico, con contratos y tests claros | T1.2 modelo, T1.3 AR simulada, T1.5 plano SVG, T1.6 guardado, T1.8 ángulos rectos, T1.10 plano con correcciones, revisor |
+| **Haiku** | Lo mínimo | T0.3 contrato chico, renombres, docs, chequeos rápidos |
 
 Si un agente con un modelo más simple se traba o el revisor rechaza dos veces su PR, se reintenta con el modelo de arriba.
 
