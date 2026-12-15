@@ -31,6 +31,8 @@ export interface OpcionesPantallaPlano {
   alMedir: (() => void) | null;
   /** Por qué no se puede medir acá (iPhone, compu), para mostrarlo (R4.4). */
   motivoSinMedir?: string;
+  /** Abre "Cargar a mano" (T2.6, R3.5): está aunque el equipo no pueda medir. */
+  alCargarAMano?: () => void;
   alVolver(): void;
 }
 
@@ -82,27 +84,32 @@ export function montarPlano(raiz: HTMLElement, o: OpcionesPantallaPlano): () => 
   const lienzo = div('lienzo');
   const dibujo = div('dibujo');
   lienzo.append(dibujo);
-  const vacio = div('vacio', 'Todavía no mediste nada en este proyecto. Tocá "Medir" para empezar.');
+  const vacio = div('vacio', 'Todavía no mediste nada en este proyecto. Tocá "Medir" o "Cargar a mano" para empezar.');
   const mensaje = div('mensaje');
   const herramientas = div('herramientas');
   const lista = document.createElement('ul');
   lista.className = 'figuras';
   const medir = boton('+ Medir habitación u objeto', 'principal medir');
+  const aMano = boton('✎ Cargar a mano', 'medir');
   const ayuda = div(
     'ayuda',
     'Tocá una figura para elegirla. Arrastrala con un dedo; girala con dos dedos o con ↺ ↻. ' +
       'Si una pared queda cerca de otra, se pegan solas (imán).',
   );
-  pantalla.append(volver, titulo, total, lienzo, vacio, mensaje, herramientas, medir, ayuda, lista);
+  pantalla.append(volver, titulo, total, lienzo, vacio, mensaje, herramientas, medir, ...(o.alCargarAMano ? [aMano] : []), ayuda, lista);
   raiz.replaceChildren(pantalla);
 
   volver.addEventListener('click', () => o.alVolver());
+  if (o.alCargarAMano) {
+    const alCargarAMano = o.alCargarAMano;
+    aMano.addEventListener('click', () => alCargarAMano());
+  }
   if (o.alMedir) {
     const alMedir = o.alMedir;
     medir.addEventListener('click', () => alMedir());
   } else {
     medir.disabled = true;
-    ayuda.textContent = o.motivoSinMedir ?? 'Este equipo no puede medir, pero podés acomodar lo que ya mediste.';
+    ayuda.textContent = o.motivoSinMedir ?? 'Este equipo no puede medir con la cámara, pero podés cargar medidas a mano y acomodar lo que ya mediste.';
   }
 
   let ultimoMensaje = 0;
