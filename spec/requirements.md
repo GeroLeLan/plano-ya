@@ -1,6 +1,6 @@
 # Requisitos (borrador v0.2)
 
-> Estado: v0.5. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu; R1.7 y R1.8 pedidos el 2026-12-15.
+> Estado: v0.5. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu; R1.7 y R1.8 pedidos el 2026-12-15; R3.5 (cargar a mano) pedido el 2026-12-15.
 
 ## Visión
 Una app de celular que, usando la cámara, mide las dimensiones de una habitación y de un departamento completo, y entrega un plano con medidas y superficies.
@@ -38,6 +38,7 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 - R3.2 El usuario debe poder corregir a mano una medida (ej. con cinta métrica) y la app debe recalcular.
 - R3.3 El usuario debe poder medir punto a punto (modo "cinta métrica") cualquier distancia.
 - R3.4 Antes de empezar a medir, el usuario debe poder elegir qué mide (habitación u objeto) y marcar "Todos los ángulos son rectos". Con esa opción la app ajusta el contorno a ángulos de 90° repartiendo el error, y avisa si alguna esquina se aleja más de 10° de 90° (probablemente no es recta). Viene apagada y se puede prender o apagar en la revisión sin volver a medir.
+- R3.5 El usuario debe poder cargar una habitación u objeto a mano, sin la cámara, escribiendo sus medidas: como rectángulo (largo y ancho) o pared por pared (el largo de cada pared y, al final de cada una, si se dobla a la derecha o a la izquierda y el ángulo entre las dos paredes, 90° de entrada). La figura queda igual que una medida con la cámara: con nombre, en el plano armable y guardada. Si las medidas no cierran por poco, la app reparte la diferencia entre las paredes y lo avisa; si no cierran por mucho, avisa cuánto falta y no guarda. Funciona también en equipos que no pueden medir con la cámara (R4.4).
 
 **R4. Guardar y exportar**
 - R4.1 Los proyectos deben guardarse en el celular y poder reabrirse.
