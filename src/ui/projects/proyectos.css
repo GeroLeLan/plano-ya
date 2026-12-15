@@ -1,0 +1,23 @@
+/* Lista de proyectos y vista "Plano" (T2.3). */
+.lista-proyectos, .proyecto { max-width: 40rem; margin: 0 auto; }
+.lista-proyectos .nuevo { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; }
+.lista-proyectos .nuevo input { flex: 1; min-width: 12rem; font-size: 1.1rem; padding: 0.6rem; }
+.lista-proyectos .proyectos, .proyecto .figuras { list-style: none; padding: 0; }
+.lista-proyectos .proyectos li, .proyecto .figuras li {
+  padding: 0.9rem; border: 1px solid #ddd; border-radius: 0.5rem; margin-bottom: 0.5rem; cursor: pointer; }
+.proyecto .figuras li.sel { border-color: #2563eb; background: #eef3ff; }
+.proyecto h2 { margin: 0.6rem 0 0.2rem; }
+.proyecto .total { font-weight: bold; margin-bottom: 0.5rem; }
+.proyecto .lienzo { position: relative; height: 58vh; overflow: hidden; border: 1px solid #ccc;
+  border-radius: 0.5rem; background: #fff; touch-action: none; user-select: none; }
+.proyecto .dibujo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.proyecto .dibujo svg { display: block; }
+.proyecto .vacio { padding: 2rem 1rem; text-align: center; color: #555; border: 1px dashed #bbb; border-radius: 0.5rem; }
+.proyecto .mensaje { min-height: 1.4em; margin: 0.4rem 0; color: #166534; font-weight: bold; }
+.proyecto .mensaje.error { color: #b91c1c; }
+.proyecto .herramientas { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin-bottom: 0.4rem; }
+.proyecto .herramientas .nombre-sel { width: 100%; font-weight: bold; }
+.proyecto .herramientas .giro { font-size: 1.5rem; padding: 0.3rem 0.9rem; margin: 0; }
+.proyecto .herramientas .interruptor input { transform: scale(1.3); margin-right: 0.3rem; }
+.proyecto .medir { width: 100%; margin: 0.4rem 0; }
+.proyecto .ayuda, .lista-proyectos .ayuda { color: #555; font-size: 0.95rem; }
