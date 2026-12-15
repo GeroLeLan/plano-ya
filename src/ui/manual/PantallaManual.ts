@@ -269,10 +269,9 @@ export function montarManual(raiz: HTMLElement, o: OpcionesPantallaManual): () =
     guardando = true;
     guardar.disabled = true;
     try {
-      await o.alGuardar(figura);
+      await o.alGuardar(figura); // quien llama navega y desmonta la pantalla
     } catch (e) {
       error.textContent = `No se pudo guardar: ${String(e instanceof Error ? e.message : e)}`;
-    } finally {
       guardando = false;
       guardar.disabled = false;
     }

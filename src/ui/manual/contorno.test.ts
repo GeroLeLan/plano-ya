@@ -74,6 +74,26 @@ describe('contornoPorParedes (R3.5)', () => {
     expect(avisoCierre(r.cierre)).toBe('No cerraba por 3 cm: lo repartí entre las paredes.');
   });
 
+  it('en el reparto cada esquina se corre más cuanto más lejos está en el recorrido', () => {
+    const r = ok(contornoPorParedes([der(4.03), der(3), der(4), der(3)]));
+    // Recorrido sin repartir: termina en (0,03; 0), 3 cm después del inicio.
+    const crudo = [{ x: 0, y: 0 }, { x: 4.03, y: 0 }, { x: 4.03, y: 3 }, { x: 0.03, y: 3 }];
+    const corrimiento = r.esquinas.map((e, i) => Math.hypot(e.x - crudo[i].x, e.y - crudo[i].y));
+    expect(corrimiento[0]).toBe(0);
+    expect(corrimiento[3]).toBeCloseTo((0.03 * 11.03) / 14.03, 9);
+    for (let i = 1; i < corrimiento.length; i++) expect(corrimiento[i]).toBeGreaterThan(corrimiento[i - 1] - 1e-12);
+  });
+
+  it('acepta ángulos de 1° a 179° y rechaza largos de más de 100 m', () => {
+    const borde = contornoPorParedes([der(4), der(3, 179), der(4), der(3)]);
+    expect(borde.ok || !/ángulo/.test(borde.motivo)).toBe(true);
+    const uno = contornoPorParedes([der(4, 1), der(3), der(4), der(3)]);
+    expect(uno.ok || !/ángulo/.test(uno.motivo)).toBe(true);
+    const r = contornoPorParedes([der(400), der(300), der(400), der(300)]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.motivo).toMatch(/metros/);
+  });
+
   it('rechaza un cierre de 50 cm y dice cuánto falta', () => {
     const r = contornoPorParedes([der(4.5), der(3), der(4), der(3)]);
     expect(r.ok).toBe(false);

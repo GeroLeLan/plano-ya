@@ -109,7 +109,9 @@ export function montarPlano(raiz: HTMLElement, o: OpcionesPantallaPlano): () => 
     medir.addEventListener('click', () => alMedir());
   } else {
     medir.disabled = true;
-    ayuda.textContent = o.motivoSinMedir ?? 'Este equipo no puede medir con la cámara, pero podés cargar medidas a mano y acomodar lo que ya mediste.';
+    ayuda.textContent = o.motivoSinMedir
+      ? `${o.motivoSinMedir} Podés cargar las medidas a mano.`
+      : 'Este equipo no puede medir con la cámara, pero podés cargar medidas a mano y acomodar lo que ya mediste.';
   }
 
   let ultimoMensaje = 0;
