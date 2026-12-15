@@ -26,13 +26,14 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 
 **R2. Departamento completo (varios ambientes)**
 - R2.1 El usuario debe poder escanear ambientes uno por uno dentro de un mismo "proyecto/departamento".
-- R2.2 El usuario debe poder ubicar los ambientes en un único plano general (arrastrar/rotar). La unión automática queda para v2.
-- R2.3 La app debe calcular la superficie total y por ambiente.
+- R2.2 Después de medir, el usuario debe poder acomodar sus figuras (habitaciones y objetos) en un único plano común: arrastrar, rotar (de a 90° o libre) y, cuando una pared queda cerca y casi paralela a otra, la app debe pegarlas (imán). Lo acomodado se guarda. La unión automática queda para v2.
+- R2.3 La app debe calcular la superficie total y por ambiente. Los objetos (mesa, placard…) muestran su superficie pero no suman al total.
 
 **R3. Revisar y corregir**
-- R3.1 El usuario debe poder ponerle nombre a cada ambiente (Living, Dormitorio 1…).
+- R3.1 Cuando el usuario termina de medir una habitación u objeto, la app debe preguntarle si le quiere poner nombre, con sugerencias (Living, Cocina, Dormitorio / Mesa, Placard…). Puede saltearlo: queda un nombre por defecto ("Habitación 2", "Objeto 1") y se puede cambiar después.
 - R3.2 El usuario debe poder corregir a mano una medida (ej. con cinta métrica) y la app debe recalcular.
 - R3.3 El usuario debe poder medir punto a punto (modo "cinta métrica") cualquier distancia.
+- R3.4 Antes de empezar a medir, el usuario debe poder elegir qué mide (habitación u objeto) y marcar "Todos los ángulos son rectos". Con esa opción la app ajusta el contorno a ángulos de 90° repartiendo el error, y avisa si alguna esquina se aleja más de 10° de 90° (probablemente no es recta). Viene apagada y se puede prender o apagar en la revisión sin volver a medir.
 
 **R4. Guardar y exportar**
 - R4.1 Los proyectos deben guardarse en el celular y poder reabrirse.
@@ -48,6 +49,6 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 - NF5 Unidades métricas por defecto (m, cm, m²), idioma español.
 
 ## Fuera de alcance (v1)
-- Medir muebles u objetos sueltos en detalle.
+- Medir muebles u objetos sueltos en detalle (su contorno sí se mide, R1.5 y R3.4; el volumen o las formas curvas no).
 - Presupuestos de materiales (pintura, pisos), quizá en v2.
 - Edición colaborativa / nube.
