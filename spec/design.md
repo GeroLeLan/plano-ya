@@ -164,7 +164,7 @@ Contrato: no cambia. `marcarPunto()` devuelve el punto ya pegado. El imán (`ima
 - **techo:** plano `y = alturaTecho`, que sale de:
   1. el alto que escribe el usuario (`altoTecho`), sumado a la altura del piso (hace falta el piso: se pide apuntar al piso primero); si no,
   2. impactos de planos horizontales mirando hacia abajo (techo detectado, raro pero el mejor dato): con 5 o más se usa su promedio; si no,
-  3. impactos de puntos sueltos a más de 30 cm por encima del celu: franjas de 2 cm; se toma la franja que, sumada a sus dos vecinas, junta más impactos (mínimo 15) y la altura es la mediana de esos impactos. Una pared da puntos repartidos en toda la altura; el techo los concentra en una franja.
+  3. impactos de puntos sueltos a más de 30 cm por encima del celu: franjas de 2 cm; se toma la franja que, sumada a sus dos vecinas, junta más impactos (mínimo 15) y la altura es la mediana de esos impactos. Una pared da puntos repartidos en toda la altura; el techo los concentra en una franja. Para no inventar un techo con el celu quieto (cada cuadro da el mismo punto), un punto nuevo cuenta solo si está a más de 5 cm del anterior que contó, y los de la franja ganadora tienen que abarcar al menos 30 cm en planta (revisor del PR 23).
   Mientras no hay altura no hay punto y se pide "apuntá al techo unos segundos, mejor cerca de una lámpara o moldura, o escribí la altura".
 - **pared:** la primera vez que el impacto crudo cae en un plano vertical se fija esa pared (normal horizontal y un punto, de la memoria de paredes de T1.11). Desde ahí se corta el rayo con su plano.
 

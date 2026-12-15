@@ -185,7 +185,8 @@ export class ProcesadorCuadros {
       enPunto = cuadro.getHitTestResults(this.fuentePuntos)[0]?.getPose(this.espacio) ?? null;
     }
     if (enPunto && enPunto.transform.position.y > t.position.y + ALTURA_MINIMA_SOBRE_CELU) {
-      this.techo.agregarPunto(enPunto.transform.position.y);
+      const q = enPunto.transform.position;
+      this.techo.agregarPunto({ x: q.x, y: q.y, z: q.z });
     }
     const impacto = enPlano ?? enPunto;
     let crudo: Punto3 | null = null;

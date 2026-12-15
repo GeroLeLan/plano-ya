@@ -72,13 +72,25 @@ describe('rayo y corte con el plano', () => {
 describe('EstimadorTecho (R1.9)', () => {
   it('sin datos suficientes no inventa', () => {
     const e = new EstimadorTecho();
-    for (let i = 0; i < 10; i++) e.agregarPunto(2.6);
+    for (let i = 0; i < 10; i++) e.agregarPunto(P(i * 0.1, 2.6, 0));
+    expect(e.estimar()).toBeNull();
+  });
+
+  it('con el celu quieto mirando una pared alta no inventa un techo (el mismo punto no suma)', () => {
+    const e = new EstimadorTecho();
+    for (let i = 0; i < 200; i++) e.agregarPunto(P(0, 2.2 + (i % 2) * 0.001, -2));
+    expect(e.estimar()).toBeNull();
+  });
+
+  it('una moldura vista desde un solo lugar (franja angosta en planta) tampoco alcanza', () => {
+    const e = new EstimadorTecho();
+    for (let i = 0; i < 40; i++) e.agregarPunto(P((i % 4) * 0.06, 2.6, Math.floor(i / 4) * 0.0));
     expect(e.estimar()).toBeNull();
   });
 
   it('con un techo detectado como plano usa ese dato', () => {
     const e = new EstimadorTecho();
-    for (let i = 0; i < 40; i++) e.agregarPunto(2.7);
+    for (let i = 0; i < 40; i++) e.agregarPunto(P(i * 0.1, 2.7, 0));
     [2.55, 2.56, 2.54, 2.55, 2.55].forEach((y) => e.agregarPlano(y));
     expect(e.estimar()).toEqual({ altura: expect.closeTo(2.55, 9), origen: 'detectado' });
   });
@@ -86,9 +98,9 @@ describe('EstimadorTecho (R1.9)', () => {
   it('con puntos sueltos encuentra la franja del techo aunque haya una pared con puntos en toda la altura', () => {
     const e = new EstimadorTecho();
     // Pared: puntos repartidos de 1,8 a 2,5 m.
-    for (let i = 0; i < 70; i++) e.agregarPunto(1.8 + (i % 70) * 0.01);
-    // Techo a 2,60 m con ruido de ±1,5 cm (determinístico).
-    for (let i = 0; i < 40; i++) e.agregarPunto(2.6 + Math.sin(i * 1.7) * 0.015);
+    for (let i = 0; i < 70; i++) e.agregarPunto(P((i % 7) * 0.1, 1.8 + i * 0.01, -2));
+    // Techo a 2,60 m con ruido de ±1,5 cm (determinístico), visto en distintos lugares.
+    for (let i = 0; i < 40; i++) e.agregarPunto(P((i % 8) * 0.15, 2.6 + Math.sin(i * 1.7) * 0.015, -(i >> 3) * 0.15));
     const r = e.estimar()!;
     expect(r.origen).toBe('estimado');
     expect(Math.abs(r.altura - 2.6)).toBeLessThan(0.01);
@@ -144,8 +156,9 @@ describe('ProcesadorCuadros con plano virtual (T1.12, R1.9)', () => {
     let r = p.procesar(0, cuadro(arriba, null));
     expect(r.punto).toBeNull();
     for (let i = 0; i < 30; i++) {
+      // El usuario barre el techo con el celu: puntos en distintos lugares.
       const y = 2.6 + Math.sin(i * 1.3) * 0.01;
-      r = p.procesar(i * 16, cuadro(arriba, null, { puntos: pose(P(0, y, -(y - 1.5))) }));
+      r = p.procesar(i * 16, cuadro(arriba, null, { puntos: pose(P((i % 6) * 0.12, y, -1 - (i % 5) * 0.1)) }));
     }
     expect(p.estadoTrabajo().origenTecho).toBe('estimado');
     r = quieto(p, arriba, 1000);

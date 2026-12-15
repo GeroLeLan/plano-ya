@@ -77,6 +77,14 @@ export const MINIMO_PLANOS_TECHO = 5;
 export const MINIMO_PUNTOS_TECHO = 15;
 /** Ancho de franja para agrupar alturas (m). */
 export const FRANJA_TECHO = 0.02;
+/**
+ * Un punto suelto nuevo cuenta solo si está a más de esto (m) del último que contó:
+ * con el celu quieto mirando una pared alta, cada cuadro da el mismo punto y
+ * llenaría una franja sola (falso techo).
+ */
+export const SEPARACION_MINIMA_PUNTOS = 0.05;
+/** Los puntos de la franja ganadora tienen que abarcar al menos esto en planta (m). */
+export const EXTENSION_MINIMA_TECHO = 0.3;
 /** Tope de impactos guardados (los más viejos se descartan). */
 const MAXIMO_GUARDADOS = 2000;
 
@@ -96,24 +104,35 @@ function mediana(v: readonly number[]): number {
  */
 export class EstimadorTecho {
   private planos: number[] = [];
-  private puntos: number[] = [];
+  private puntos: Punto3[] = [];
+  /** Resultado guardado hasta que llegue un dato nuevo (se consulta varias veces por cuadro). */
+  private cache: { altura: number; origen: 'detectado' | 'estimado' } | null | undefined;
 
   agregarPlano(y: number): void {
     this.planos.push(y);
     if (this.planos.length > MAXIMO_GUARDADOS) this.planos.shift();
+    this.cache = undefined;
   }
 
-  agregarPunto(y: number): void {
-    this.puntos.push(y);
+  agregarPunto(p: Punto3): void {
+    const u = this.puntos.at(-1);
+    if (u && Math.hypot(p.x - u.x, p.y - u.y, p.z - u.z) < SEPARACION_MINIMA_PUNTOS) return;
+    this.puntos.push({ x: p.x, y: p.y, z: p.z });
     if (this.puntos.length > MAXIMO_GUARDADOS) this.puntos.shift();
+    this.cache = undefined;
   }
 
   estimar(): { altura: number; origen: 'detectado' | 'estimado' } | null {
+    if (this.cache === undefined) this.cache = this.calcular();
+    return this.cache;
+  }
+
+  private calcular(): { altura: number; origen: 'detectado' | 'estimado' } | null {
     if (this.planos.length >= MINIMO_PLANOS_TECHO) {
       return { altura: this.planos.reduce((a, b) => a + b, 0) / this.planos.length, origen: 'detectado' };
     }
     const cuentas = new Map<number, number>();
-    for (const y of this.puntos) {
+    for (const { y } of this.puntos) {
       const k = Math.floor(y / FRANJA_TECHO);
       cuentas.set(k, (cuentas.get(k) ?? 0) + 1);
     }
@@ -129,13 +148,19 @@ export class EstimadorTecho {
     }
     if (mejor === null || mejorCuenta < MINIMO_PUNTOS_TECHO) return null;
     const k = mejor;
-    const elegidos = this.puntos.filter((y) => Math.abs(Math.floor(y / FRANJA_TECHO) - k) <= 1);
-    return { altura: mediana(elegidos), origen: 'estimado' };
+    const elegidos = this.puntos.filter((p) => Math.abs(Math.floor(p.y / FRANJA_TECHO) - k) <= 1);
+    // Un techo se ve repartido en planta; un borde o una moldura vistos desde un solo lugar, no.
+    const xs = elegidos.map((p) => p.x);
+    const zs = elegidos.map((p) => p.z);
+    const extension = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+    if (extension < EXTENSION_MINIMA_TECHO) return null;
+    return { altura: mediana(elegidos.map((p) => p.y)), origen: 'estimado' };
   }
 
   reiniciar(): void {
     this.planos = [];
     this.puntos = [];
+    this.cache = undefined;
   }
 }
 
