@@ -3,3 +3,5 @@ export { distancia, largosLados, perimetro, area, areaConSigno } from './poligon
 export { proyectarAlPiso, proyectarEsquinas } from './proyeccion';
 export { ortogonalizar } from './ortogonalizar';
 export type { OpcionesOrtogonalizar } from './ortogonalizar';
+export { esquinasNoRectas } from './angulos';
+export type { EsquinaNoRecta } from './angulos';

@@ -8,6 +8,7 @@
 // - Ejes: x del plano → x del SVG, y del plano → y del SVG (hacia abajo), sin espejar.
 //   Si T1.1 proyecta el piso de WebXR como (x, z) → (x, y), esto es la vista desde arriba.
 // - Coordenadas redondeadas a 2 decimales de píxel para que los snapshots sean estables.
+import { esquinasCorregidas, superficieTotal } from '../core/model/operaciones';
 import type { Ambiente, Proyecto, Punto2 } from '../core/model/types';
 import { formatearM2, formatearMetros } from './formato';
 import { aPlanoGeneral, area, areaConSigno, largoLado, perimetro } from './medidas';
@@ -17,6 +18,8 @@ export interface OpcionesPlano {
   escala?: number;
   /** Margen alrededor del dibujo, en píxeles (deja lugar a las cotas). */
   margen?: number;
+  /** Id de la figura (habitación u objeto) a resaltar (T1.10, R2.2). */
+  seleccionada?: string;
 }
 
 const ESCALA = 100;
@@ -27,8 +30,10 @@ const SEPARACION_COTA = 12; // distancia del texto de la cota a la pared, en pí
 /** Plano de un ambiente solo, en sus coordenadas locales: lados con cotas, nombre y m², perímetro y alto (R1.3). */
 export function planoAmbienteSvg(ambiente: Ambiente, opciones: OpcionesPlano = {}): string {
   const escala = opciones.escala ?? ESCALA;
-  const pie = `Perímetro ${formatearMetros(perimetro(ambiente.esquinas))} · Alto ${formatearMetros(ambiente.alto)}`;
-  return armarSvg([{ ambiente, esquinas: ambiente.esquinas }], escala, opciones.margen ?? MARGEN, pie);
+  // Siempre la geometría corregida (R3.2, R3.4): cintas y ángulos rectos se ven en el plano.
+  const corregidas = esquinasCorregidas(ambiente);
+  const pie = `Perímetro ${formatearMetros(perimetro(corregidas))} · Alto ${formatearMetros(ambiente.alto)}`;
+  return armarSvg([{ ambiente, esquinas: corregidas }], escala, opciones.margen ?? MARGEN, pie, opciones.seleccionada);
 }
 
 /** Plano general del proyecto: cada ambiente en su ubicación, con cotas y m², y la superficie total (R2.2, R2.3). */
@@ -36,11 +41,12 @@ export function planoProyectoSvg(proyecto: Proyecto, opciones: OpcionesPlano = {
   const escala = opciones.escala ?? ESCALA;
   const ubicados = proyecto.ambientes.map((ambiente) => ({
     ambiente,
-    esquinas: ambiente.esquinas.map((p) => aPlanoGeneral(p, ambiente.ubicacion)),
+    esquinas: esquinasCorregidas(ambiente).map((p) => aPlanoGeneral(p, ambiente.ubicacion)),
   }));
-  const total = proyecto.ambientes.reduce((suma, a) => suma + area(a.esquinas), 0);
+  // Los objetos (mesas, placards) se dibujan pero no suman al total (R2.3).
+  const total = superficieTotal(proyecto);
   const pie = `${escaparXml(proyecto.nombre)} · Total ${formatearM2(total)}`;
-  return armarSvg(ubicados, escala, opciones.margen ?? MARGEN, pie);
+  return armarSvg(ubicados, escala, opciones.margen ?? MARGEN, pie, opciones.seleccionada);
 }
 
 interface AmbienteUbicado {
@@ -49,7 +55,7 @@ interface AmbienteUbicado {
   esquinas: Punto2[];
 }
 
-function armarSvg(ambientes: AmbienteUbicado[], escala: number, margen: number, pie: string): string {
+function armarSvg(ambientes: AmbienteUbicado[], escala: number, margen: number, pie: string, seleccionada?: string): string {
   const puntos = ambientes.flatMap((a) => a.esquinas);
   const minX = puntos.length ? Math.min(...puntos.map((p) => p.x)) : 0;
   const minY = puntos.length ? Math.min(...puntos.map((p) => p.y)) : 0;
@@ -63,7 +69,10 @@ function armarSvg(ambientes: AmbienteUbicado[], escala: number, margen: number, 
   const altoDibujo = (maxY - minY) * escala + 2 * margen;
   const alto = r(altoDibujo + ALTO_PIE);
 
-  const cuerpo = ambientes.map((a) => dibujarAmbiente(a, aPx)).join('\n');
+  // Habitaciones primero y objetos arriba, para que un objeto dentro de una habitación no quede tapado.
+  const esObjeto = (a: AmbienteUbicado) => a.ambiente.tipo === 'objeto';
+  const orden = [...ambientes.filter((a) => !esObjeto(a)), ...ambientes.filter(esObjeto)];
+  const cuerpo = orden.map((a) => dibujarAmbiente(a, aPx, a.ambiente.id === seleccionada)).join('\n');
   const leyenda = `  <text class="pie" x="${r(ancho / 2)}" y="${r(altoDibujo + ALTO_PIE / 2)}" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#333">${pie}</text>`;
 
   return [
@@ -78,13 +87,19 @@ function armarSvg(ambientes: AmbienteUbicado[], escala: number, margen: number, 
     .concat('\n');
 }
 
-function dibujarAmbiente({ ambiente, esquinas }: AmbienteUbicado, aPx: (p: Punto2) => Punto2): string {
+function dibujarAmbiente({ ambiente, esquinas }: AmbienteUbicado, aPx: (p: Punto2) => Punto2, seleccionada: boolean): string {
   const px = esquinas.map(aPx);
   const id = escaparXml(ambiente.id);
-  const lineas: string[] = [`  <g class="ambiente" data-id="${id}">`];
+  const objeto = ambiente.tipo === 'objeto';
+  const clase = ['ambiente', objeto ? 'objeto' : '', seleccionada ? 'seleccionada' : ''].filter(Boolean).join(' ');
+  const lineas: string[] = [`  <g class="${clase}" data-id="${id}">`];
 
+  // Objeto: línea punteada y relleno translúcido. Seleccionada: trazo azul más grueso.
+  const relleno = objeto ? 'fill="#ffffff" fill-opacity="0.6"' : 'fill="#f3f0e8"';
+  const trazo = seleccionada ? 'stroke="#2563eb" stroke-width="5"' : 'stroke="#222" stroke-width="3"';
+  const punteado = objeto ? ' stroke-dasharray="8 5"' : '';
   lineas.push(
-    `    <polygon points="${px.map((p) => `${r(p.x)},${r(p.y)}`).join(' ')}" fill="#f3f0e8" stroke="#222" stroke-width="3" stroke-linejoin="round"/>`,
+    `    <polygon points="${px.map((p) => `${r(p.x)},${r(p.y)}`).join(' ')}" ${relleno} ${trazo}${punteado} stroke-linejoin="round"/>`,
   );
 
   // Una cota por lado, solo si el polígono está cerrado (3+ esquinas).
@@ -102,7 +117,7 @@ function dibujarAmbiente({ ambiente, esquinas }: AmbienteUbicado, aPx: (p: Punto
   const c = aPx(centroide(esquinas));
   lineas.push(
     `    <text class="nombre" x="${r(c.x)}" y="${r(c.y - 9)}" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#222">${escaparXml(ambiente.nombre)}</text>`,
-    `    <text class="superficie" x="${r(c.x)}" y="${r(c.y + 9)}" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#444">${formatearM2(area(ambiente.esquinas))}</text>`,
+    `    <text class="superficie" x="${r(c.x)}" y="${r(c.y + 9)}" font-size="13" text-anchor="middle" dominant-baseline="middle" fill="#444">${formatearM2(area(esquinas))}</text>`,
     `  </g>`,
   );
   return lineas.join('\n');

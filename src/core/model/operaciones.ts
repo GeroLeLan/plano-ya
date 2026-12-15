@@ -5,7 +5,9 @@
 // objetos nuevos. Así la UI puede guardar el estado anterior (deshacer) y
 // los tests no dependen del orden en que se llaman.
 
-import type { Ambiente, Correccion, Proyecto, Punto2, Ubicacion } from './types';
+import { area } from '../geometry/poligono';
+import { ortogonalizar } from '../geometry/ortogonalizar';
+import type { Ambiente, Correccion, Proyecto, Punto2, TipoFigura, Ubicacion } from './types';
 
 /** Genera ids únicos. Se puede inyectar en los tests para que sean deterministas. */
 export type CrearId = () => string;
@@ -83,6 +85,10 @@ export interface DatosAmbiente {
   /** Alto en metros; 0 si todavía no se midió. */
   alto: number;
   ubicacion?: Ubicacion;
+  /** Habitación u objeto (R2.3). Si no se pasa, el campo no se guarda y vale 'ambiente'. */
+  tipo?: TipoFigura;
+  /** "Todos los ángulos son rectos" (R3.4). Si no se pasa, el campo no se guarda y vale false. */
+  angulosRectos?: boolean;
 }
 
 /** Crea un ambiente a partir de las esquinas marcadas (R1.2, R3.1). */
@@ -102,6 +108,9 @@ export function crearAmbiente(datos: DatosAmbiente, crearId: CrearId = idAleator
     alto: numeroValido(datos.alto, 'El alto', { permitirCero: true }),
     correcciones: [],
     ubicacion: { ...(datos.ubicacion ?? UBICACION_INICIAL) },
+    // Solo se guardan si se pidieron: los ambientes comunes quedan iguales que antes (T0.3).
+    ...(datos.tipo !== undefined && { tipo: datos.tipo }),
+    ...(datos.angulosRectos !== undefined && { angulosRectos: datos.angulosRectos }),
   };
 }
 
@@ -110,9 +119,52 @@ export function renombrarAmbiente(ambiente: Ambiente, nombre: string): Ambiente 
   return { ...ambiente, nombre: nombreValido(nombre) };
 }
 
+/** Prende o apaga "Todos los ángulos son rectos" (R3.4). Las esquinas originales no se tocan. */
+export function cambiarAngulosRectos(ambiente: Ambiente, si: boolean): Ambiente {
+  const nuevo: Ambiente = { ...ambiente, angulosRectos: si };
+  // Las correcciones se recalculan sobre el contorno nuevo: `largoMedido` pasa a ser el
+  // del contorno enderezado (o el original, al apagar). El largo corregido por cinta no cambia.
+  const base = contornoBase(nuevo);
+  const correcciones = ambiente.correcciones.map((c) => ({ ...c, largoMedido: largoEn(base, c.lado) }));
+  const resultado = { ...nuevo, correcciones };
+  esquinasCorregidas(resultado); // falla con ErrorModelo si alguna cinta deforma el contorno nuevo
+  return resultado;
+}
+
+// ------------------------------------------------------------ Nombres y superficie (R2.3, R3.1)
+
+const PREFIJO: Record<TipoFigura, string> = { ambiente: 'Habitación', objeto: 'Objeto' };
+
+/**
+ * Nombre sugerido: "Habitación N" u "Objeto N", con N = uno más que el mayor número ya
+ * usado para ese tipo. Usar el mayor (y no la cantidad) evita repetir un nombre si se
+ * borró uno del medio. Habitaciones y objetos se cuentan por separado.
+ */
+export function nombrePorDefecto(proyecto: Proyecto, tipo: TipoFigura): string {
+  const prefijo = PREFIJO[tipo];
+  const patron = new RegExp(`^${prefijo} (\\d+)$`);
+  let mayor = 0;
+  for (const a of proyecto.ambientes) {
+    if ((a.tipo ?? 'ambiente') !== tipo) continue;
+    const m = patron.exec(a.nombre.trim());
+    if (m) mayor = Math.max(mayor, Number(m[1]));
+  }
+  return `${prefijo} ${mayor + 1}`;
+}
+
+/** m² del proyecto: suma de las habitaciones con su geometría corregida. Los objetos no suman (R2.3). */
+export function superficieTotal(proyecto: Proyecto): number {
+  return proyecto.ambientes
+    .filter((a) => (a.tipo ?? 'ambiente') !== 'objeto')
+    .reduce((suma, a) => suma + area(esquinasCorregidas(a)), 0);
+}
+
 // ------------------------------------------------------------ Correcciones
 //
 // Regla (R3.2), para pasar a design.md:
+// 0. (T1.8, R3.4) Si `angulosRectos` está prendido, el punto de partida no son las esquinas
+//    originales sino ese mismo contorno enderezado a múltiplos de 90° (`contornoBase`). Las
+//    correcciones de cinta se aplican sobre ese contorno recto, y su `largoMedido` sale de él.
 // 1. `ambiente.esquinas` guarda siempre los puntos ORIGINALES del escaneo.
 //    `ambiente.correcciones` es la lista de correcciones en el orden en que se
 //    hicieron. La geometría corregida se calcula con `esquinasCorregidas`.
@@ -271,9 +323,20 @@ function resolver(
   }
 }
 
-/** Esquinas con todas las correcciones aplicadas: lo que hay que dibujar y medir (R1.3, R3.2). */
+/**
+ * Contorno sobre el que se aplican las correcciones: las esquinas originales o, con
+ * `angulosRectos`, esas mismas enderezadas (tolerancia 45°: todas las paredes quedan a
+ * 0° o 90° de la orientación dominante). Si el contorno es degenerado queda sin cambios.
+ */
+function contornoBase(ambiente: Ambiente): Punto2[] {
+  return ambiente.angulosRectos
+    ? ortogonalizar(ambiente.esquinas, { toleranciaGrados: 45 })
+    : ambiente.esquinas;
+}
+
+/** Esquinas con todas las correcciones aplicadas: lo que hay que dibujar y medir (R1.3, R3.2, R3.4). */
 export function esquinasCorregidas(ambiente: Ambiente): Punto2[] {
-  return resolver(ambiente.esquinas, ambiente.correcciones).esquinas;
+  return resolver(contornoBase(ambiente), ambiente.correcciones).esquinas;
 }
 
 /** Largo actual (corregido) del lado `lado`, de esquinas[lado] a esquinas[lado + 1]. */
@@ -296,13 +359,14 @@ export interface ResultadoCorreccion {
 export function corregirLado(ambiente: Ambiente, lado: number, largoCorregido: number): ResultadoCorreccion {
   numeroValido(largoCorregido, 'El largo corregido');
   validarLado(ambiente.esquinas.length, lado);
-  const largoMedido = largoEn(ambiente.esquinas, lado);
+  const base = contornoBase(ambiente);
+  const largoMedido = largoEn(base, lado);
   if (largoMedido < EPS_LARGO) {
     throw new ErrorModelo(`El lado ${lado} mide 0: no se puede corregir.`);
   }
 
   const nueva: Correccion = { lado, largoMedido, largoCorregido };
   const pedidas = [...ambiente.correcciones.filter((c) => c.lado !== lado), nueva];
-  const { aplicadas, descartadas } = resolver(ambiente.esquinas, pedidas);
+  const { aplicadas, descartadas } = resolver(base, pedidas);
   return { ambiente: { ...ambiente, correcciones: aplicadas }, descartadas };
 }
