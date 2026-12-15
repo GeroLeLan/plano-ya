@@ -1,6 +1,6 @@
 # Requisitos (borrador v0.2)
 
-> Estado: v0.4. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu.
+> Estado: v0.4. Alcance aprobado por Rori el 2026-12-11; R1.5 y R1.6 pedidos por Rori el 2026-12-12 tras probar en el celu; R1.7 y R1.8 pedidos el 2026-12-15.
 
 ## Visión
 Una app de celular que, usando la cámara, mide las dimensiones de una habitación y de un departamento completo, y entrega un plano con medidas y superficies.
@@ -25,6 +25,8 @@ Una app de celular que, usando la cámara, mide las dimensiones de una habitaci�
 - R1.4 Si la cobertura es insuficiente (poca luz, movimiento rápido, zonas sin ver), la app debe avisarlo y sugerir cómo corregir.
 - R1.5 El usuario debe poder medir sobre cualquier superficie, no solo el piso: techo, pared, mesa u otro objeto, aunque no sea una habitación. Cada tramo se mide sobre el plano de esa superficie; si no hay un plano claro (o el usuario lo elige), se mide la distancia 3D directa.
 - R1.6 Mientras se mide, las marcas no deben perder su lugar: si el seguimiento corrige su mapa, las marcas (en especial la primera) se reubican solas sobre el lugar real. Si el sistema pierde la referencia y la reinicia, la app debe avisarlo. Al cerrar un contorno, la app debe informar el error de cierre (distancia entre el último toque y la primera marca).
+- R1.7 La retícula debe servir de referencia de escala: al lado del anillo la app muestra cuánto mide de verdad (su diámetro en cm) y a qué distancia está, así el usuario compara el anillo con algo conocido (una baldosa, un zócalo) y ve si el punto quedó a la profundidad correcta. En el centro del anillo hay un punto que es exactamente el lugar que se guarda al tocar Marcar.
+- R1.8 Cuando la app ya vio dos paredes que se cruzan y el usuario apunta al piso (o al techo) cerca de la esquina que forman, la retícula debe pegarse sola a esa esquina (imán de esquinas), con un aviso visible de que se pegó. El usuario puede apagar el imán. Si no hay paredes detectadas, la retícula funciona como antes.
 
 **R2. Departamento completo (varios ambientes)**
 - R2.1 El usuario debe poder escanear ambientes uno por uno dentro de un mismo "proyecto/departamento".
